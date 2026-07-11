@@ -1,0 +1,10 @@
+[tool.ruff]
+line-length = 88
+exclude = ["**/processed1/**", "DATA/**", "EXP3-modified/**"]
+
+[tool.black]
+line-length = 88
+target-version = ['py39']
+
+[tool.isort]
+profile = "black"
