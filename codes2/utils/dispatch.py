@@ -27,7 +27,7 @@ SOURCES: list[SourceInfo] = [
     {"name": "caiyun", "dir_key": "DIR_CAIYUN", "file_pattern": "cnmap_precp_*.nc", "script": "caiyun_preprocess.py", "output": "caiyun_forecast_1h_clipped.nc",     "time_pattern": r"(\d{12})", "time_group": 1},
 ]
 
-SCRIPT_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "step1_preprocesser")
+SCRIPT_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "step1_preprocessor")
 
 
 # ============= 扫描 =============

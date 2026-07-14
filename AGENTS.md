@@ -78,6 +78,14 @@ Codex 的记忆系统分三层：
 - 先 `uv run python -m utils.dispatch status` → 再 `auto`
 - 不要直接跑 `main.py` 全量执行，除非用户明确要求 `--full`
 
+## Git 分支规范
+
+- `master` — 稳定版，只接受来自 dev 的合并
+- `dev` — 日常开发分支，所有功能/修复在此合并
+- 功能分支命名：`feat/xxx`、`fix/xxx`、`refactor/xxx`
+- Commit 类型标签：`feat:` 新功能、`fix:` 修复、`refactor:` 重构、`chore:` 杂项、`docs:` 文档
+- 每次 commit 前先 `git status` 检查暂存文件，确保不提交敏感信息
+
 ## 建议 AI 行为准则
 
 - 优先询问：修改数据路径或大规模写入前，先询问用户是否备份
