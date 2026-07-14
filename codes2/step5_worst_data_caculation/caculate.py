@@ -1,13 +1,11 @@
 #!/usr/bin/env python
 # coding: utf-8
 """
-03_generate_extreme_scenario_refined.py (修复版)
-
-【基于最不利原则的数据集构建 - 含名称映射 + 维度修复】
-修复内容：
-1. [Bug Fix] 强制移除 'band' 维度和坐标，解决 xr.concat 报错 "band not present in all datasets"。
-2. 保留了去噪 (Median Filter) 和平滑 (Gaussian) 逻辑。
-3. 保留了 Source Index 的名称映射 (Flag Meanings)。
+【最不利原则极值场景 - 来源追踪版】
+功能：
+1. 取 4 源逐像素最大值
+2. 雷达/DL 中值滤波预去噪
+3. Source Index 追踪每像素最大值来源
 """
 
 import os
@@ -15,7 +13,7 @@ import numpy as np
 import xarray as xr
 import pandas as pd
 from datetime import datetime
-from scipy.ndimage import median_filter, gaussian_filter
+from scipy.ndimage import median_filter
 from tqdm import tqdm
 import warnings
 
@@ -42,9 +40,7 @@ class Config:
 
     TARGET_CRS = "EPSG:4490"
 
-    # 物理一致性参数
     MEDIAN_FILTER_SIZE = 3
-    GAUSSIAN_SIGMA = 0.8
 
 
 os.makedirs(Config.DIR_OUTPUT, exist_ok=True)
@@ -65,8 +61,6 @@ def apply_spatial_filter(da, method="none"):
 
     if method == "median":
         vals = median_filter(vals, size=Config.MEDIAN_FILTER_SIZE)
-    elif method == "gaussian":
-        vals = gaussian_filter(vals, sigma=Config.GAUSSIAN_SIGMA)
 
     return vals
 
@@ -140,24 +134,14 @@ def main():
         print("    建议检查输入数据的维度是否完全一致。")
         return
 
-    # 4. 计算极值
-    print("  [4/5] 计算极值与后平滑...")
+    # 4. 计算极值与来源追踪
+    print("  [4/5] 计算极值与来源追踪...")
 
-    # A. 原始最大值
-    da_max_raw = ds_stack.max(dim="member")
+    da_max = ds_stack.max(dim="member")
 
-    # 物理修正 II: 最终场平滑
-    smoothed_max_vals = np.zeros_like(da_max_raw.values)
-    for t in tqdm(range(len(da_max_raw.time)), desc="  后平滑"):
-        smoothed_max_vals[t] = apply_spatial_filter(da_max_raw.isel(time=t), method="gaussian")
-
-    da_max_refined = da_max_raw.copy(data=smoothed_max_vals)
-
-    # B. 最小值与极差
     da_min = ds_stack.min(dim="member")
-    da_range = da_max_raw - da_min
+    da_range = da_max - da_min
 
-    # C. 来源追踪
     da_source_idx = ds_stack.argmax(dim="member")
 
     # 添加 Flag 属性
@@ -175,8 +159,8 @@ def main():
     # 5. 封装
     print("  [5/5] 封装保存...")
     ds_out = xr.Dataset({
-        "precip_max": da_max_refined,
-        "precip_max_raw": da_max_raw,
+        "precip_max": da_max,
+        "precip_max_raw": da_max,
         "precip_range": da_range,
         "source_index": da_source_idx
     })

@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+﻿#!/usr/bin/env python
 # coding: utf-8
 """
 01_bma_train_combinatorial.py (Corr输出版)
@@ -8,6 +8,7 @@
 3. [新增] 计算并输出相关系数 (Corr) 和 RMSE。
 """
 import os
+import sys
 import itertools
 import numpy as np
 import pandas as pd
@@ -18,6 +19,8 @@ from scipy.spatial import cKDTree
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from tqdm import tqdm
 import warnings
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from utils.shared_functions import load_station_data, get_common_times
 warnings.filterwarnings("ignore")
 class Config:
     BASE_DIR = r"D:\dachuang"
@@ -45,27 +48,6 @@ os.makedirs(os.path.dirname(Config.PATH_RESULT_CSV), exist_ok=True)
 
 # ================= 1. 数据准备 =================
 
-def load_station_data(path):
-    # (同前，省略以节省篇幅)
-    try:
-        df = pd.read_excel(path)
-        df.columns = [str(c).strip() for c in df.columns]
-        """
-        这里感觉有可能有问题 因为表格中有些时间的显示是井号键字符串 不知道能不能具体识别 需要看一下 3.9.12:25
-        在draft01中检查了没问题 可以识别到 3.9 12.46
-        """
-        id_vars = df.columns[:4]
-        time_cols = df.columns[4:]
-        df_long = df.melt(id_vars=id_vars, value_vars=time_cols, var_name="time_str", value_name="obs")
-        rename_map = {df.columns[0]: "sid", df.columns[2]: "lon", df.columns[3]: "lat"}
-        df_long.rename(columns=rename_map, inplace=True)
-        df_long["time"] = pd.to_datetime(df_long["time_str"], errors='coerce')
-        df_long["obs"] = pd.to_numeric(df_long["obs"], errors='coerce')
-        return df_long.dropna(subset=["time", "obs"])  #检查time和obs列 有缺失值的则删除
-    except:
-        return None
-
-
 def map_stations_to_districts(df_stn, shp_path):
     print(f"  [SHP] 映射行政区...")
     if not os.path.exists(shp_path):
@@ -87,20 +69,6 @@ def map_stations_to_districts(df_stn, shp_path):
     sid_map = joined.set_index("sid")[name_col].to_dict()
     df_stn["district"] = df_stn["sid"].map(sid_map).fillna("Unknown")
     return df_stn
-
-
-def get_common_times(sources_cfg):
-    common = None
-    for name, cfg in sources_cfg.items():
-        path = os.path.join(Config.DIR_INPUT, cfg["file"])
-        if not os.path.exists(path): continue
-        with xr.open_dataset(path) as ds:
-            times = ds.time.values
-            if common is None:
-                common = times
-            else:
-                common = np.intersect1d(common, times)
-    return common
 
 
 def extract_single_source_sparse(name, cfg, common_times, req_time_idx, req_lons, req_lats):
@@ -133,7 +101,15 @@ def extract_single_source_sparse(name, cfg, common_times, req_time_idx, req_lons
 
 def build_mega_table_fast(df_stn, sources_cfg):
     print("  [Extract] 正在扫描时间交集...")
-    common_times = get_common_times(sources_cfg)
+    common_times = None
+    for name, cfg in sources_cfg.items():
+        path = os.path.join(Config.DIR_INPUT, cfg["file"])
+        if not os.path.exists(path):
+            print(f"    ⚠️ 跳过 {name}: 文件不存在 {path}")
+            continue
+        with xr.open_dataset(path) as ds:
+            ts = ds.time.values
+            common_times = ts if common_times is None else np.intersect1d(common_times, ts)
     if common_times is None or len(common_times) == 0: return None, []
     print(f"    公共时间点: {len(common_times)}")
 
@@ -279,3 +255,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

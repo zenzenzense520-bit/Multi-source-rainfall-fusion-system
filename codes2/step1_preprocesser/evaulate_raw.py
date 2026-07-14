@@ -23,6 +23,7 @@ from tqdm import tqdm
 import warnings
 
 warnings.filterwarnings("ignore")
+from utils.shared_functions import load_station_data, calculate_accuracy
 
 # ================= 配置区 =================
 
@@ -51,36 +52,6 @@ def parse_time_from_filename(fname):
     if len(matches) >= 2:
         return pd.to_datetime(matches[1], format="%Y%m%d%H%M")
     return None
-
-
-def load_station_data(path):
-    print(f"[DATA] 读取站点: {path}")
-    try:
-        df = pd.read_excel(path)
-        df.columns = [str(c).strip() for c in df.columns]
-
-        # 提取元数据
-        meta = df.iloc[:, :4].copy()
-        meta.columns = ["sid", "name", "lon", "lat"]
-
-        # 提取时序
-        id_vars = df.columns[:4]
-        time_cols = df.columns[4:]
-        df_long = df.melt(id_vars=id_vars, value_vars=time_cols, var_name="time_str", value_name="obs")
-
-        # 【关键修复】重命名 sid 列
-        original_sid_col = df.columns[0]
-        df_long.rename(columns={original_sid_col: "sid"}, inplace=True)
-
-        df_long["time"] = pd.to_datetime(df_long["time_str"], errors="coerce")
-        df_long["obs"] = pd.to_numeric(df_long["obs"], errors="coerce")
-        df_long = df_long.dropna(subset=["time", "obs"])
-
-        print(f"       有效观测记录: {len(df_long)}")
-        return meta, df_long[["sid", "time", "obs"]]
-    except Exception as e:
-        print(f"[ERROR] 站点读取失败: {e}")
-        return None, None
 
 
 def process_source(source_cfg, station_meta, df_obs):

@@ -17,6 +17,14 @@ logs/
 *.swp
 *.swo
 *~
+_*
+*.pdf
+*.aux.xml
+delete
+discuss/
+.obsidian/
+EXP3-modified/
+未命名.base
 
 # OS
 Thumbs.db
@@ -25,3 +33,4 @@ Thumbs.db
 # IDE
 .vscode/
 .idea/
+.vs/

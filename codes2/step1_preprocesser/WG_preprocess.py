@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from utils.state_tracker import filter_new_tasks
 from utils.quality_gate import append_ds_to_nc_with_gate  # 带质量门控的追加写入
 from utils.logger import setup_logger  # 日志输出到 logs/
+from utils.shared_functions import load_station_data, calculate_accuracy
 warnings.filterwarnings("ignore")
 VAR_NAME_OUT = "wg_precip"
 MAX_WORKERS = max(1, os.cpu_count() - 2)
@@ -60,33 +61,6 @@ def disaggregate_3h_to_1h(ds_3h):
     times = pd.to_datetime(ds_3h.time.values)
     full_range = pd.date_range(start=times[0] - pd.Timedelta(hours=2), end=times[-1], freq="1h")
     return ds_3h.reindex(time=full_range).bfill(dim="time", limit=2).dropna(dim="time", how="all") / 3.0
-
-def load_station_data(xlsx_path):
-    try:
-        df = pd.read_excel(xlsx_path)
-        df.columns = [str(c).strip() for c in df.columns]
-        df_long = df.melt(id_vars=df.columns[:4], value_vars=df.columns[4:], var_name="time_str", value_name="obs")
-        df_long.rename(columns={df.columns[0]: "sid", df.columns[2]: "lon", df.columns[3]: "lat"}, inplace=True)
-        df_long["time"] = pd.to_datetime(df_long["time_str"], errors="coerce")
-        df_long["obs"] = pd.to_numeric(df_long["obs"], errors="coerce")
-        return df_long.dropna(subset=["time", "obs"])
-    except: return None
-
-def calculate_accuracy(ds, df_stn, var_name):
-    print(f"[EVAL] 评价 {var_name} ...")
-    t_min, t_max = ds.time.min().values, ds.time.max().values
-    df_sub = df_stn[(df_stn["time"] >= t_min) & (df_stn["time"] <= t_max)]
-    if df_sub.empty: return
-    tgt_lon = xr.DataArray(df_sub["lon"].values, dims="p")
-    tgt_lat = xr.DataArray(df_sub["lat"].values, dims="p")
-    tgt_time = xr.DataArray(df_sub["time"].values, dims="p")
-    try: m = ds[var_name].sel(lon=tgt_lon, lat=tgt_lat, time=tgt_time, method="nearest").values
-    except: return
-    o = df_sub["obs"].values; mask = np.isfinite(m) & np.isfinite(o); m, o = m[mask], o[mask]
-    if len(m) > 0:
-        bias = np.mean(m - o); rmse = np.sqrt(np.mean((m - o) ** 2))
-        corr = np.corrcoef(m, o)[0, 1] if len(m) > 1 else 0
-        print(f"   Bias={bias:.4f}, RMSE={rmse:.4f}, Corr={corr:.4f}")
 
 def main():
     if __name__ != '__main__': return
