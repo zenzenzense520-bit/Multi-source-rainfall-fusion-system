@@ -1,3 +1,34 @@
+[project]
+name = "multi-source-precipitation-fusion"
+version = "1.0.0"
+description = "北京多源降水融合系统：VGLM+PDF+BMA 传统统计管线 + XGBoost 机器学习管线"
+requires-python = ">=3.11"
+readme = "README.md"
+keywords = ["precipitation", "data-fusion", "xgboost", "bma", "hydrology"]
+
+dependencies = [
+    "numpy>=2.0",
+    "pandas>=3.0",
+    "xarray>=2025",
+    "rioxarray>=0.19",
+    "rasterio>=1.4",
+    "geopandas>=1.1",
+    "scipy>=1.17",
+    "scikit-learn>=1.9",
+    "xgboost>=3.2",
+    "matplotlib>=3.11",
+    "tqdm>=4.68",
+    "netcdf4>=1.7",
+    "openpyxl>=3.1",
+    "joblib>=1.5",
+    "pyproj>=3.7",
+]
+
+[project.optional-dependencies]
+ml = ["xgboost"]
+bayesian = ["pymc", "pytensor", "arviz"]
+visualization = ["imageio"]
+
 [tool.ruff]
 line-length = 88
 exclude = ["**/processed1/**", "DATA/**", "EXP3-modified/**"]
