@@ -20,9 +20,17 @@ import warnings
 warnings.filterwarnings("ignore")
 
 
+def get_base_dir() -> str:
+    """返回项目根目录，优先读环境变量 DACHUANG_ROOT，无则根据脚本位置自动定位。"""
+    env_val = os.environ.get("DACHUANG_ROOT")
+    if env_val:
+        return env_val
+    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
 class Config:
     """统一配置基类（各步骤的 Config 可继承此类）"""
-    BASE_DIR = r"D:\dachuang"
+    BASE_DIR = get_base_dir()
     STATION_PATH = os.path.join(BASE_DIR, r"DATA\station_merged.xlsx")
     STATION_PATH_257 = os.path.join(BASE_DIR, r"DATA\卢亚静-257气象.xlsx")
     PATH_SHP = os.path.join(BASE_DIR, r"DATA\shp\beijing_cgcs2000.shp")

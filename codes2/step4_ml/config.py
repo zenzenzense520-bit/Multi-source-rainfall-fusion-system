@@ -1,6 +1,10 @@
 import os
+import sys
 
-BASE = r"D:\dachuang"
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "codes2"))
+from utils.shared_functions import get_base_dir
+
+BASE = get_base_dir()
 
 DATA = os.path.join(BASE, "DATA")
 PROC = os.path.join(BASE, "processed1")

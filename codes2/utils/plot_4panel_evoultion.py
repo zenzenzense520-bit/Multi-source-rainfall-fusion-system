@@ -24,10 +24,14 @@ warnings.filterwarnings(
     module="pkg_resources"
 )
 import os
+import sys
 import io
 import numpy as np
 import pandas as pd
 import xarray as xr
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "codes2"))
+from utils.shared_functions import get_base_dir
 import geopandas as gpd
 import rioxarray
 import matplotlib.pyplot as plt
@@ -40,7 +44,7 @@ plt.rcParams["axes.unicode_minus"] = False
 
 
 class Config:
-    BASE_DIR = r"D:\大创"
+    BASE_DIR = get_base_dir()
     OUT_GIF = os.path.join(BASE_DIR, r"processed1\vis_output\evolution_4panel_clipped.gif")
 
     # 必须要有 SHP 文件路径

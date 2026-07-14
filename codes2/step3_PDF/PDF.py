@@ -20,12 +20,13 @@ import warnings
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from utils.shared_functions import load_station_data, match_station_to_grid
+from utils.shared_functions import get_base_dir
 
 warnings.filterwarnings("ignore")
 
 
 class Config:
-    BASE_DIR = r"D:\dachuang"
+    BASE_DIR = get_base_dir()
     DIR_INPUT = os.path.join(BASE_DIR, r"processed1\VGLM\corrected_nc")
     PATH_STATION = os.path.join(BASE_DIR, r"DATA\卢亚静-257气象.xlsx")
     DIR_QM_PARAMS = os.path.join(BASE_DIR, r"processed1\PDF\params")

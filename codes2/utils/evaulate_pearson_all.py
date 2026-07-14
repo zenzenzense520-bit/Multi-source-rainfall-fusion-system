@@ -10,6 +10,7 @@ evaluate_final_turbo.py
 """
 
 import os
+import sys
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -18,11 +19,14 @@ from scipy.spatial import cKDTree
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from tqdm import tqdm
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "codes2"))
+from utils.shared_functions import get_base_dir
+
 warnings.filterwarnings("ignore")
 
 
 class Config:
-    BASE_DIR = r"D:\大创"
+    BASE_DIR = get_base_dir()
     STATION_PATH = os.path.join(BASE_DIR, r"DATA\卢亚静-257气象.xlsx")
     OUTPUT_CSV = os.path.join(BASE_DIR, r"final_accuracy_report.csv")
 

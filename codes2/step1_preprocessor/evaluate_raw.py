@@ -12,33 +12,36 @@ evaluate_lag_unified.py
 """
 
 import os
+import sys
 import re
 import pandas as pd
 import numpy as np
 import xarray as xr
 import rioxarray
 import geopandas as gpd
-from pathlib import Path
-from tqdm import tqdm
 import warnings
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "codes2"))
+from utils.shared_functions import get_base_dir
 
 warnings.filterwarnings("ignore")
 from utils.shared_functions import load_station_data, calculate_accuracy
 
 # ================= 配置区 =================
 
-STATION_XLSX = r"D:\大创\DATA\卢亚静-257气象.xlsx"
+BASE = get_base_dir()
+STATION_XLSX = os.path.join(BASE, r"DATA\卢亚静-257气象.xlsx")
 
 # 定义要诊断的数据源列表
 SOURCES = [
     {
         "name": "Ruisi",
-        "root": r"D:\大创\DATA\compressed\睿思722-801数据",
+        "root": os.path.join(BASE, r"DATA\compressed\睿思722-801数据"),
         "pattern": "RS_FOR_BJ_FMP_*1H_*.tif"
     },
     {
         "name": "DL",
-        "root": r"D:\大创\DATA\compressed\水利部722801weather",
+        "root": os.path.join(BASE, r"DATA\compressed\水利部722801weather"),
         "pattern": "DL_FOR_BJ_SNP_*1H_*.tif"
     }
 ]

@@ -10,6 +10,7 @@
 5. 输出最终融合产品。
 """
 import os
+from utils.shared_functions import get_base_dir
 import ast
 import numpy as np
 import pandas as pd
@@ -21,7 +22,7 @@ from tqdm import tqdm
 import warnings
 warnings.filterwarnings("ignore")
 class Config:
-    BASE_DIR = r"D:\dachuang"
+    BASE_DIR = get_base_dir()
 
     # [输入] 训练结果 CSV (来自上一步)
     PATH_RESULT_CSV = os.path.join(BASE_DIR, r"processed1\BMA\bma_combinatorial_results.csv")

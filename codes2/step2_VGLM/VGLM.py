@@ -29,12 +29,13 @@ from tqdm import tqdm
 import warnings
 
 from utils.shared_functions import load_station_data, standardize_dims, calculate_accuracy
+from utils.shared_functions import get_base_dir
 
 warnings.filterwarnings("ignore")
 
 
 class Config:
-    BASE_DIR = r"D:\dachuang"
+    BASE_DIR = get_base_dir()
     DIR_NC_INPUT = os.path.join(BASE_DIR, r"processed1\clipped_v2")
     DIR_DEM = os.path.join(BASE_DIR, r"DATA\DEM_related")
     PATH_DEM_TIF = os.path.join(DIR_DEM, "elevation_aligned.tif")

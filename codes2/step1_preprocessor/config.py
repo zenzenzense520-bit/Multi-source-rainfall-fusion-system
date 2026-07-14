@@ -1,9 +1,13 @@
 # config.py
 import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "codes2"))
+from utils.shared_functions import get_base_dir
 
 # ================= 路径配置 =================
-# 根目录 (根据你的环境调整)
-BASE_DIR = r"D:\dachuang"
+# 根目录 (优先读环境变量 DACHUANG_ROOT, 无则自动定位)
+BASE_DIR = get_base_dir()
 
 # 输入数据目录
 DIR_RADAR = os.path.join(BASE_DIR, r"DATA\compressed\测雨雷达2025-07-22 08_00_00-2025-08-01 23_59_00\weather")

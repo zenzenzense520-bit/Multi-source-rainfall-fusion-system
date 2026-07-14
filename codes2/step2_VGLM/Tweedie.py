@@ -11,6 +11,7 @@ VGLM.py (全局最终版: Tweedie算法 + 多地形因子 + 完整精度报告)
 """
 
 import os
+from utils.shared_functions import get_base_dir
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -30,7 +31,7 @@ warnings.filterwarnings("ignore")
 
 
 class Config:
-    BASE_DIR = r"D:\dachuang"
+    BASE_DIR = get_base_dir()
     DIR_NC_INPUT = os.path.join(BASE_DIR, r"processed1\clipped_v2")
 
     DIR_DEM = os.path.join(BASE_DIR, r"DATA\DEM_related")

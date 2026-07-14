@@ -9,6 +9,7 @@
 """
 
 import os
+from utils.shared_functions import get_base_dir
 import numpy as np
 import xarray as xr
 import pandas as pd
@@ -21,7 +22,7 @@ warnings.filterwarnings("ignore")
 
 
 class Config:
-    BASE_DIR = r"D:\dachuang"
+    BASE_DIR = get_base_dir()
 
     # 输入：预处理后的原始数据 (Raw)
     DIR_INPUT = os.path.join(BASE_DIR, r"processed1\clipped_v2")

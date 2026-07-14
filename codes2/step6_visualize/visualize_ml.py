@@ -3,6 +3,7 @@
 """visualize_ml.py - Visualize XGBoost ML precipitation fusion results."""
 
 import os
+import sys
 import warnings
 import numpy as np
 import pandas as pd
@@ -13,9 +14,12 @@ import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
 import geopandas as gpd
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "codes2"))
+from utils.shared_functions import get_base_dir
+
 warnings.filterwarnings("ignore")
 
-BASE = r"D:\dachuang"
+BASE = get_base_dir()
 NC_PATH = os.path.join(BASE, r"processed1\ml_model\precip_ml.nc")
 SHP_PATH = os.path.join(BASE, r"DATA\shp\beijing_cgcs2000.shp")
 OUT_DIR = os.path.join(BASE, r"processed1\vis_output")
