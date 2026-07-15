@@ -7,6 +7,10 @@ __pycache__/
 # Environment
 .env
 
+# Agent / personal
+AGENTS.md
+进化.md
+
 # Output & data
 processed1/
 DATA/
