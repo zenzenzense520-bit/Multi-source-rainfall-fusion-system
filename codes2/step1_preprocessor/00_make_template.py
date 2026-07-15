@@ -1,5 +1,7 @@
 # 00_make_template.py
 import sys
+import numpy as np
+import pandas as pd
 import rioxarray
 import geopandas as gpd
 from pathlib import Path
@@ -83,6 +85,18 @@ def create_master_template():
 
     os.makedirs(os.path.dirname(config.MASTER_TEMPLATE_PATH), exist_ok=True)
 
+    # 添加元数据
+    ds_template.attrs = {
+        "title": "Beijing 1km Grid Template (EPSG:4490)",
+        "description": "Standard grid template for multi-source precipitation fusion reprojection",
+        "crs": "EPSG:4490 (CGCS2000)",
+        "nx": da_clip.sizes.get("lon", 0),
+        "ny": da_clip.sizes.get("lat", 0),
+        "dx": float(np.diff(da_clip.lon.values[:2])[0]) if "lon" in da_clip.coords and da_clip.sizes.get("lon", 0) > 1 else 0,
+        "dy": float(np.diff(da_clip.lat.values[:2])[0]) if "lat" in da_clip.coords and da_clip.sizes.get("lat", 0) > 1 else 0,
+        "Conventions": "CF-1.8",
+        "date_created": str(pd.Timestamp.now()),
+    }
     tmp = os.path.join(os.environ.get("TEMP", "/tmp"), "grid_template_radar.nc")
     ds_template.to_netcdf(tmp)
     import shutil

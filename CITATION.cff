@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this software in your research, please cite it as below."
+title: "Multi-source Precipitation Fusion System"
+type: software
+authors:
+  - name: "precipitation-fusion contributors"
+    affiliation: "Beijing Meteorological Service"
+repository-code: "https://github.com/zenzenzense520-bit/Multi-source-rainfall-fusion-system"
+license: MIT
+description: >
+  Beijing 1km hourly precipitation estimation fusing radar, satellite, numerical
+  weather prediction, and station observations, with VGLM+PDF+BMA statistical
+  pipeline and XGBoost two-stage ML pipeline.
+keywords:
+  - precipitation
+  - data fusion
+  - radar
+  - satellite
+  - XGBoost
+  - BMA

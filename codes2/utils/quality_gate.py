@@ -119,6 +119,24 @@ def gate_check(
         )
 
 
+def _set_attrs(ds: xr.Dataset) -> None:
+    """为输出 NC 添加标准元数据"""
+    from datetime import datetime
+    ds.attrs.update({
+        "title": "Beijing 1km Hourly Precipitation Estimation",
+        "project": "Multi-source Precipitation Fusion System",
+        "Conventions": "CF-1.8",
+        "date_created": datetime.now().isoformat(timespec="seconds"),
+        "processing_stage": "preprocessor",
+        "crs": "EPSG:4490 (CGCS2000)",
+    })
+    for v in ds.data_vars:
+        ds[v].attrs.setdefault("units", "mm/h")
+        ds[v].attrs.setdefault("long_name", "precipitation")
+        if "grid_mapping" not in ds[v].attrs:
+            ds[v].attrs["grid_mapping"] = "crs"
+
+
 def append_ds_to_nc_with_gate(
     ds: xr.Dataset,
     filepath: str,
@@ -126,6 +144,7 @@ def append_ds_to_nc_with_gate(
     mode: str | None = None,
 ) -> None:
     """带质量门控的追加写入"""
+    _set_attrs(ds)
     gate_check(ds, filepath, mode=mode)
     from utils.state_tracker import append_ds_to_nc as _append
     _append(ds, filepath, dim=dim)
