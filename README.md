@@ -1,95 +1,84 @@
-# 多源降水融合系统
+### 端到端（E2E）本地 / 服务器测试指南
 
-Multi-Source Precipitation Fusion System
+目的：验证管线在目标环境上的可运行性（从数据预处理到融合产物生成），使用最小化示例数据以快速完成全流程验证。
 
-北京全域 1km 逐小时降水估计，融合雷达、卫星、数值预报与地面观测。
+前提
+1. Python 3.9+（或项目要求的 Python 版本）
+2. 安装依赖：项目使用 uv 管理依赖（README 中已有 uv sync）。如果没有 uv，请使用 pip 安装 requirements（若 repo 提供 requirements.txt/pyproject.toml，请替换相应命令）。
+   - uv sync
+   或：
+   - python -m venv .venv
+   - source .venv/bin/activate  (Linux/macOS) 或 .venv\Scripts\activate (Windows)
+   - pip install -r requirements.txt
+3. 确认默认分支/运行分支（本仓库默认分支为 dev）：在运行前可以切换到 dev：
+   - git checkout dev
 
-## 快速开始
+快速 E2E 测试（最小化示例）
+- 目的：在不依赖原始大数据的情况下，用合成小样本验证调度、质量门控与追加写入逻辑。
+
+步骤 1：生成合成测试数据（示例脚本）
+在仓库根目录下创建 tests/generate_test_data.py，内容如下（直接在终端运行下面命令也可）：
 
 ```bash
-# 1. 环境准备
-uv sync                     # 安装依赖
+python - <<'PY'
+import os
+import numpy as np
+import xarray as xr
+import pandas as pd
 
-# 2. 数据预处理（全量）
-uv run python codes2/step1_preprocessor/main.py
-
-# 或增量调度（推荐，只处理新时次）
-uv run python -m utils.dispatch auto
-
-# 3. 查看预处理状态
-uv run python -m utils.dispatch status
-
-# 4. VGLM 偏差校正
-uv run python codes2/step2_VGLM/VGLM.py
-
-# 5. PDF 分位数映射（仅雷达）
-uv run python codes2/step3_PDF/PDF.py
-
-# 6. BMA 融合
-uv run python codes2/step4_BMA/01_bma_train_combinatorial.py   # 训练权重
-uv run python codes2/step4_BMA/02_bma_predict_best.py          # 生成融合产品
-
-# 7. XGBoost ML 管线
-uv run python codes2/step4_ml/config.py                        # 配置
-uv run python codes2/step4_ml/data_loader.py                   # 数据准备
-uv run python codes2/step4_ml/train.py                         # 训练
-uv run python codes2/step4_ml/predict.py                       # 预测
-uv run python codes2/step4_ml/evaluate.py                      # 评估
-
-# 8. 极值场景
-uv run python codes2/step5_worst_data_calculation/calculate.py
-
-# 输出目录：processed1/final_product/
-#   - precip_bma_final.nc          (BMA 融合)
-#   - precip_ml.nc                 (XGBoost 预测)
-#   - precip_extreme_scenario_refined.nc (极值)
+os.makedirs("DATA/test_sources", exist_ok=True)
+# 生成一个 2 时次、10x10 网格的降水场示例（units mm/h）
+times = pd.date_range("2025-01-01T00", periods=2, freq="H")
+lat = np.linspace(39.0, 40.0, 10)
+lon = np.linspace(116.0, 117.0, 10)
+data = np.random.rand(len(times), len(lat), len(lon)) * 5.0  # 小雨量
+ds = xr.Dataset(
+    {"precip": (("time","lat","lon"), data)},
+    coords={"time": times, "lat": lat, "lon": lon}
+)
+ds.precip.attrs["units"] = "mm/h"
+# 保存为示例 NC（模拟某一数据源的输出文件名）
+ds.to_netcdf("DATA/test_sources/radar_example.nc")
+print("合成数据已生成：DATA/test_sources/radar_example.nc")
+PY
 ```
 
-## 方法
+（说明：脚本会在 DATA/test_sources 下生成一个示例 netCDF；不同源只需仿照命名/路径生成相应文件。）
 
-- **传统统计路径**：VGLM（MLP 偏差校正）→ PDF（分位数映射）→ BMA（贝叶斯模型平均，NNLS 求解）
-- **机器学习路径**：XGBoost 两阶段（分类器 + 回归器），12 维特征（4 源 + 5 地形 + 3 时空）
-- **极值场景**：保留原始来源追踪，无高斯平滑
+步骤 2：配置最小环境（可临时重用项目 config）
+- 编辑 codes2/step1_preprocessor/config.py（或项目实际 config），把对应源路径指向 tests 生成的数据，例如把 DIR_RADAR 指向 DATA/test_sources，并把 OUT_DIR_CLIP 指向 processed1/clip_test（便于隔离测试产物）。
+- 示例（临时）：
+  - DIR_RADAR = os.path.abspath("DATA/test_sources")
+  - OUT_DIR_CLIP = os.path.abspath("processed1/clip_test")
 
-## 数据源
+步骤 3：运行增量调度（并行）
+- 先运行状态查看（确认没有冲突）：
+  - uv run python -m utils.dispatch status
+- 触发增量并行处理（会调用 step1_preprocessor 中对应脚本）：
+  - uv run python -m utils.dispatch auto
+- 或全量处理（会跑所有源的预处理脚本）：
+  - uv run python -m utils.dispatch all
 
-| 源 | 时效 | 说明 |
-|---|---|---|
-| 雷达 (radar) | 133 h | QPE 产品 |
-| 深度学习 (dl) | 324 h | 卫星反演 |
-| EC 数值预报 (ec) | 493 h | 欧洲中心 |
-| 天气发生器 (wg) | 468 h | 统计降尺度 |
-| 彩云 (caiyun) | — | 2023 年，暂未使用 |
-| 睿思 (ruisi) | — | 已弃用 |
+步骤 4：检查审查报告与输出
+- 观察控制台日志，或查看 logs 目录（如果存在）
+- 查看 processed1/clip_test 下的输出 NC 文件（或 README 中列明的输出目录）：
+  - ls processed1/clip_test
+- 使用 utils.state_tracker.get_existing_times 验证时间戳：
+  - python -c "from utils.state_tracker import get_existing_times; print(get_existing_times('processed1/clip_test/rr_forecast_1h_clipped.nc'))"
 
-- 地面观测：549 站逐小时雨量（用于训练/验证）
-- 网格：358 × 465，1km 分辨率，EPSG:4490（CGCS2000）
+步骤 5：跑后续流程（可选）
+- 若预处理产物ok，可执行 BMA / ML 步骤的单次训练/预测（使用 config 指向同样的输出目录并限制到少量时次）：
+  - uv run python codes2/step4_BMA/01_bma_train_combinatorial.py  # 训练（可能需调整脚本以只用少量样本）
+  - uv run python codes2/step4_BMA/02_bma_predict_best.py       # 预测并生成 precip_bma_final.nc
 
-## 工具
+测试期望结果
+- 并行预处理执行成功（控制台表示“全部预处理器执行成功”，或输出审查表中状态为 ✅）
+- processed1/clip_test 目录下存在对应的输出 NC（并且 get_existing_times 返回预期的 2 个时次）
+- 质量门控未以 reject 模式阻断（若想测试 reject 行为，可切换 quality_config.GATE_MODE 并注入极端数据以触发）
 
-- **增量调度**：`uv run python -m utils.dispatch auto` — 只处理新时次
-- **状态查看**：`uv run python -m utils.dispatch status` — 各源数据覆盖情况
-- **质量门控**：写入前自动检查值域/NaN/坐标/时间重复，支持 warn/reject 模式
-- **审查报告**：全部预处理完成后输出汇总（状态/耗时/时次/精度）
+疑难排查小贴士
+- 若某个子脚本长时间无响应：查看其 stdout/stderr 日志（dispatch 会在审查报告中输出 stderr 的最后若干行），建议在 _run_one 中设置 timeout（参考 README 的调试建议或我可以为你提交修复）。
+- 若遇 netCDF 写入失败或并发问题：先在单线程模式运行（uv run python -m utils.dispatch all 并把 max_workers=1），确认是否为并发写导致的问题。
 
-## 项目结构
-
-```
-├── codes2/
-│   ├── step1_preprocessor/   # 6 源预处理
-│   ├── step2_VGLM/           # MLP 偏差校正
-│   ├── step3_PDF/            # 分位数映射
-│   ├── step4_BMA/            # 贝叶斯模型平均
-│   ├── step4_ml/             # XGBoost 两阶段
-│   ├── step5_worst_data_calculation/ # 极值场景
-│   └── utils/                # 公共工具（调度/日志/质量门控）
-├── scripts/                  # 运行脚本（.sh）
-├── processed1/               # 输出产物（git-ignored）
-└── DATA/                     # 输入数据（git-ignored）
-```
-
-## 关键结果
-
-- BMA 融合：16 区逐区 NNLS 最优权重，输出 `precip_bma_final.nc`
-- XGBoost 两阶段：分类器 AUC=0.967，回归器 RMSE=2.05，R²=0.630
-- 时序交叉验证暴露跨时间泛化挑战（平均 R²≈0.0），通过加入时序特征等方式持续改进中
+（可选）Docker 化的快速验证（如果你偏好容器化）
+- 提供一个 Dockerfile，安装依赖并挂载宿主 DATA/ 与 processed1/ 到容器，运行上述生成数据与 uv 命令进行验证。若需要，我可以为你生成一个基础 Dockerfile 示例并加入 README。
