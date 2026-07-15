@@ -6,11 +6,12 @@ from sklearn.metrics import mean_squared_error, r2_score
 warnings.filterwarnings("ignore")
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from utils.shared_functions import get_base_dir
+from utils.shared_functions import get_base_dir, load_station_data
 
 BASE = get_base_dir()
 # netCDF4 不支持中文路径，使用短名 D:\dachuang
-PROC = os.path.join("D:\\dachuang", "processed1")
+_BASE_NC = BASE.replace("大创", "dachuang")
+PROC = os.path.join(_BASE_NC, "processed1")
 CLIP = os.path.join(PROC, "clipped_v2")
 ML_DIR = os.path.join(PROC, "ml_model")
 
@@ -22,17 +23,7 @@ SOURCES = {
 }
 BMA_FILE = os.path.join(PROC, "final_product", "precip_bma_final.nc")
 ML_FILE  = os.path.join(ML_DIR, "precip_ml.nc")
-OBS_FILE = os.path.join("D:\\dachuang", "DATA", "卢亚静-257气象.xlsx")
-
-
-def load_obs():
-    df = pd.read_excel(OBS_FILE)
-    meta = list(df.columns[:4])
-    long = df.melt(id_vars=meta, var_name="ts", value_name="obs")
-    long.rename(columns={meta[0]: "sid", meta[2]: "lon", meta[3]: "lat"}, inplace=True)
-    long["time"] = pd.to_datetime(long["ts"], errors="coerce").astype("datetime64[ns]")
-    long["obs"] = pd.to_numeric(long["obs"], errors="coerce")
-    return long.dropna(subset=["time", "obs"]).reset_index(drop=True)
+OBS_FILE = os.path.join(BASE, "DATA", "卢亚静-257气象.xlsx")
 
 
 def load_nc(path, var):
@@ -109,7 +100,7 @@ def main():
     print("对比实验：单源 / 算术平均 / BMA / XGBoost")
     print("=" * 70)
 
-    df_obs = load_obs()
+    df_obs = load_station_data(OBS_FILE, print_info=False)
     print(f"观测记录: {len(df_obs)}\n")
 
     # 1. 加载所有源到 dict
