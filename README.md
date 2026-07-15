@@ -54,6 +54,7 @@ uv run python codes2/step5_worst_data_calculation/calculate.py
 
 - **传统统计路径 / Statistical path**：VGLM（MLP 偏差校正）→ PDF（分位数映射）→ BMA（贝叶斯模型平均，NNLS 求解）
 - **机器学习路径 / ML path**：XGBoost 两阶段（分类器 + 回归器），12 维特征（4 源 + 5 地形 + 3 时空）
+- **对比实验 / Contrast**：`codes2/utils/contrast_experiment.py` — 统一评估单源/算术平均/BMA/XGBoost，输出对比表
 - **极值场景 / Extreme scenario**：保留原始来源追踪，无高斯平滑。Original source tracking preserved, no Gaussian smoothing.
 
 ---

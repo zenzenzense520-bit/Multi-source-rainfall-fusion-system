@@ -1,8 +1,9 @@
 # state_tracker.py — 增量状态管理 + 追加写入共享模块
-# 修改: 添加完整类型标注 (set[pd.Timestamp], list[tuple[Any, ...]], str | Path 等)
+# 修改: tempfile.mkstemp 原子写 + filelock 防并发
 
 import os
 import json
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -10,9 +11,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import xarray as xr
+from filelock import FileLock
 
 STATE_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "processed1")
 STATE_FILE = os.path.join(STATE_DIR, ".incremental_state.json")
+STATE_LOCK = STATE_FILE + ".lock"
 
 
 def _ensure_state_dir() -> None:
@@ -21,19 +24,27 @@ def _ensure_state_dir() -> None:
 
 def _load_state() -> dict[str, Any]:
     _ensure_state_dir()
-    if os.path.exists(STATE_FILE):
+    if not os.path.exists(STATE_FILE):
+        return {}
+    with FileLock(STATE_LOCK):
         try:
             with open(STATE_FILE, "r", encoding="utf-8") as f:
                 return json.load(f)
         except Exception:
             return {}
-    return {}
 
 
 def _save_state(state: dict[str, Any]) -> None:
     _ensure_state_dir()
-    with open(STATE_FILE, "w", encoding="utf-8") as f:
-        json.dump(state, f, indent=2, ensure_ascii=False)
+    with FileLock(STATE_LOCK):
+        fd, tmp = tempfile.mkstemp(dir=STATE_DIR, suffix=".json")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(state, f, indent=2, ensure_ascii=False)
+            os.replace(tmp, STATE_FILE)
+        except BaseException:
+            os.unlink(tmp)
+            raise
 
 
 def get_existing_times(nc_path: str, time_var: str = "time") -> set[pd.Timestamp]:
@@ -85,12 +96,21 @@ def get_last_processed_time(source_name: str) -> pd.Timestamp | None:
 
 
 def _nc_write_safe(ds: xr.Dataset, filepath: str | Path) -> None:
-    """netCDF4 在 Windows 上不支持中文路径，通过临时文件绕开"""
-    tmp = os.path.join(os.environ.get("TEMP", "/tmp"), f"_nc_tmp_{os.getpid()}.nc")
-    ds.to_netcdf(tmp, engine="netcdf4")
-    import shutil
-    shutil.copy2(tmp, str(filepath))
-    os.remove(tmp)
+    """原子写入 NC：同文件系统临时文件 + os.replace"""
+    fp = str(filepath)
+    os.makedirs(os.path.dirname(fp), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(fp), suffix=".nc")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            ds.to_netcdf(f, engine="netcdf4")
+        os.replace(tmp, fp)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
+def _nc_lock_path(filepath: str | Path) -> str:
+    return str(filepath) + ".lock"
 
 
 def append_ds_to_nc(
@@ -98,17 +118,18 @@ def append_ds_to_nc(
     filepath: str | Path,
     dim: str = "time",
 ) -> None:
-    # 追加写入 NC：读旧 → concat → 去重 → 覆盖（而非 netCDF4 原生 append）
-    if os.path.exists(str(filepath)):
-        ds_old = xr.open_dataset(str(filepath))
-        combined = xr.concat([ds_old, ds], dim=dim)
-        _, idx = np.unique(combined[dim].values, return_index=True)
-        combined = combined.isel({dim: sorted(idx)}).sortby(dim)
-        ds_old.close()
-        _nc_write_safe(combined, filepath)
-    else:
-        os.makedirs(os.path.dirname(str(filepath)), exist_ok=True)
-        _nc_write_safe(ds, filepath)
+    """追加写入 NC：读旧 → concat → 去重 → 覆盖（FileLock 保护）"""
+    fp = str(filepath)
+    with FileLock(_nc_lock_path(fp)):
+        if os.path.exists(fp):
+            ds_old = xr.open_dataset(fp)
+            combined = xr.concat([ds_old, ds], dim=dim)
+            _, idx = np.unique(combined[dim].values, return_index=True)
+            combined = combined.isel({dim: sorted(idx)}).sortby(dim)
+            ds_old.close()
+            _nc_write_safe(combined, fp)
+        else:
+            _nc_write_safe(ds, fp)
 
 
 def append_da_to_nc(

@@ -23,6 +23,7 @@ dependencies = [
     "joblib>=1.5",
     "pyproj>=3.7",
     "python-docx>=1.2.0",
+    "filelock>=3.16",
 ]
 
 [project.optional-dependencies]
