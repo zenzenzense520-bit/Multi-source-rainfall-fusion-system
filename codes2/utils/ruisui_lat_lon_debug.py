@@ -26,13 +26,17 @@ import xarray as xr
 import rioxarray  # noqa: F401
 import rasterio   # noqa: F401
 
+from shared_functions import get_base_dir
+
+BASE = Path(get_base_dir())
+
 # ================= 配置区 =================
 
 # 站点 Excel
-STATION_XLSX = r"D:\大创\DATA\卢亚静-257气象.xlsx"
+STATION_XLSX = str(BASE / "DATA" / "卢亚静-257气象.xlsx")
 
 # 睿思 TIF 文件夹
-TIF_ROOT = r"D:\大创\DATA\compressed\睿思722-801数据"
+TIF_ROOT = str(BASE / "DATA" / "compressed" / "睿思722-801数据")
 
 RS_VAR = "ruisi_1h"
 RUISI_NATIVE_CRS = "EPSG:4490"   # CGCS2000

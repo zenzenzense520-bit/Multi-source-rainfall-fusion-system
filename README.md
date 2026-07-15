@@ -30,11 +30,11 @@ uv run python codes2/step4_BMA/01_bma_train_combinatorial.py   # 训练权重
 uv run python codes2/step4_BMA/02_bma_predict_best.py          # 生成融合产品
 
 # 7. XGBoost ML 管线
-uv run python codes2/step4_ml/01_config.py                     # 配置
-uv run python codes2/step4_ml/02_data_loader.py                # 数据准备
-uv run python codes2/step4_ml/03_train.py                      # 训练
-uv run python codes2/step4_ml/04_predict.py                    # 预测
-uv run python codes2/step4_ml/05_evaluate.py                   # 评估
+uv run python codes2/step4_ml/config.py                        # 配置
+uv run python codes2/step4_ml/data_loader.py                   # 数据准备
+uv run python codes2/step4_ml/train.py                         # 训练
+uv run python codes2/step4_ml/predict.py                       # 预测
+uv run python codes2/step4_ml/evaluate.py                      # 评估
 
 # 8. 极值场景
 uv run python codes2/step5_worst_data_calculation/calculate.py
