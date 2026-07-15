@@ -883,6 +883,7 @@ name = "multi-source-precipitation-fusion"
 version = "1.0.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "filelock" },
     { name = "geopandas" },
     { name = "joblib" },
     { name = "matplotlib" },
@@ -924,6 +925,7 @@ visualization = [
 [package.metadata]
 requires-dist = [
     { name = "arviz", marker = "extra == 'bayesian'" },
+    { name = "filelock", specifier = ">=3.16" },
     { name = "geopandas", specifier = ">=1.1" },
     { name = "imageio", marker = "extra == 'visualization'" },
     { name = "joblib", specifier = ">=1.5" },
