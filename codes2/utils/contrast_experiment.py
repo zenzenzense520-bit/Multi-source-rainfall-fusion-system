@@ -10,7 +10,7 @@ from utils.shared_functions import get_base_dir, load_station_data
 
 BASE = get_base_dir()
 # netCDF4 不支持中文路径，使用短名 D:\dachuang
-_BASE_NC = BASE.replace("大创", "dachuang")
+_BASE_NC = os.path.join("D:\\", "dachuang") if os.path.exists("D:\\dachuang") else BASE
 PROC = os.path.join(_BASE_NC, "processed1")
 CLIP = os.path.join(PROC, "clipped_v2")
 ML_DIR = os.path.join(PROC, "ml_model")
