@@ -26,7 +26,9 @@ ML_FILE  = os.path.join(ML_DIR, "precip_ml.nc")
 OBS_FILE = os.path.join(BASE, "DATA", "卢亚静-257气象.xlsx")
 
 
-def load_nc(path, var):
+NcData = tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | tuple[None, None, None, None]
+
+def load_nc(path: str, var: str) -> NcData:
     if not os.path.exists(path):
         return None, None, None, None
     ds = xr.open_dataset(path)
@@ -38,14 +40,13 @@ def load_nc(path, var):
     lon = da.lon.values if "lon" in da.coords else (da.x.values if "x" in da.coords else None)
     lat = da.lat.values if "lat" in da.coords else (da.y.values if "y" in da.coords else None)
     times = da.time.values.astype("datetime64[ns]")
-    # transpose to (time, lat, lon)
     if dims.index("lat") > dims.index("lon"):
         data = np.transpose(data, (0, 2, 1))
     ds.close()
     return data, times, lon, lat
 
 
-def extract(data, times, lon, lat, df_stn):
+def extract(data: np.ndarray | None, times: np.ndarray, lon: np.ndarray, lat: np.ndarray, df_stn: pd.DataFrame) -> tuple[np.ndarray, np.ndarray] | tuple[None, None]:
     if data is None: return None, None
     xx, yy = np.meshgrid(lon, lat)
     tree = cKDTree(np.column_stack([xx.ravel(), yy.ravel()]))
@@ -81,7 +82,9 @@ def cat_metrics(pred, obs, thresh=0.1):
     return pod, far, csi
 
 
-def calc_all(pred, obs, label):
+MetricRow = dict[str, float | str]
+
+def calc_all(pred: np.ndarray, obs: np.ndarray, label: str) -> MetricRow | None:
     m = np.isfinite(pred) & np.isfinite(obs) & (pred >= 0) & (obs >= 0)
     p, o = pred[m], obs[m]
     if len(p) < 50: return None
