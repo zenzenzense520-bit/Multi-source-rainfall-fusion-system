@@ -197,6 +197,9 @@ def calculate_accuracy(
     if print_result:
         print(f"  Bias={bias:.4f}, RMSE={rmse:.4f}, Corr={corr:.4f}")
 
+    from utils.metrics import log_metrics
+    log_metrics(var_name or "unknown", "preprocess", result)
+
     return result
 
 

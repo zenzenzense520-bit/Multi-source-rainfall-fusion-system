@@ -7,6 +7,7 @@ warnings.filterwarnings("ignore")
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from utils.shared_functions import get_base_dir, load_station_data
+from utils.metrics import log_metrics
 
 BASE = get_base_dir()
 # netCDF4 不支持中文路径，使用短名 D:\dachuang
@@ -94,8 +95,10 @@ def calc_all(pred: np.ndarray, obs: np.ndarray, label: str) -> MetricRow | None:
     r2   = r2_score(o, p)
     kg   = kge(p, o)
     pod, far, csi = cat_metrics(p, o)
-    return {"model": label, "RMSE": rmse, "MAE": mae, "Bias": bias,
-            "R2": r2, "KGE": kg, "POD": pod, "FAR": far, "CSI": csi, "n": len(p)}
+    result: MetricRow = {"model": label, "RMSE": rmse, "MAE": mae, "Bias": bias,
+                         "R2": r2, "KGE": kg, "POD": pod, "FAR": far, "CSI": csi, "n": len(p)}
+    log_metrics(label, "contrast", {k: v for k, v in result.items() if k != "model"})
+    return result
 
 
 def main():

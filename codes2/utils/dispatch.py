@@ -159,6 +159,7 @@ def review_results(
     config_module,
 ) -> None:
     from utils.logger import setup_logger
+    from utils.metrics import log_metrics
 
     logger.info("")
     logger.info("=" * 50)
@@ -174,6 +175,10 @@ def review_results(
         if not r["ok"]:
             all_ok = False
         metrics = extract_metrics(r["stdout"])
+        # 记录调度指标
+        log_metrics(r["source"], "dispatch", metrics, extra={
+            "ok": r["ok"], "elapsed": round(r["elapsed"], 1), "status": nc_status
+        })
         metrics_str = ", ".join(f"{k}={v:.3f}" for k, v in sorted(metrics.items())) if metrics else ""
         table_rows.append([
             r["source"],
