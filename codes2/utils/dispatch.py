@@ -268,7 +268,7 @@ def print_status(config_module) -> None:
 
 if __name__ == "__main__":
     import importlib.util
-    _cfg_path = os.path.join(SCRIPT_DIR, "config.py")
+    _cfg_path = os.path.join(os.path.dirname(SCRIPT_DIR), "config.py")
     _spec = importlib.util.spec_from_file_location("config", _cfg_path)
     _cfg = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(_cfg)
