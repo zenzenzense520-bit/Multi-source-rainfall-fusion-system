@@ -3,6 +3,7 @@
 import os, warnings, numpy as np, pandas as pd, xarray as xr, rioxarray
 from scipy.spatial import cKDTree
 from config import *
+from utils.shared_functions import rolling_sum_exclusive
 warnings.filterwarnings("ignore")
 
 
@@ -116,7 +117,7 @@ def build_dataset(stn_path=None, return_times=False):
     df["hour"] = df["time"].dt.hour.astype(np.int32)
 
     print("[3] Extracting source values ...", flush=True)
-    src_cols = []
+    src_cols, acc_cols = [], []
     for name in DATA_SOURCES:
         result = _load_source_np(name)
         if result is None:
@@ -125,31 +126,35 @@ def build_dataset(stn_path=None, return_times=False):
         data, src_times, H, W = result
         print("     %s: T=%d H=%d W=%d" % (name, data.shape[0], H, W), flush=True)
 
-        # For each station, find nearest time index in source
-        # Vectorized: searchsorted
         t_idx = np.searchsorted(src_times.astype("int64"), stn_times_ns.astype("int64"))
         t_idx = np.clip(t_idx, 0, len(src_times) - 1)
-        # Boundary check: mark >24h mismatch as invalid (-1)
         diff = np.abs(src_times[t_idx].astype("int64") - stn_times_ns.astype("int64"))
         t_idx[diff > 86400 * 1e9] = -1
 
-        # Extract values using numpy fancy indexing
-        vals = np.full(len(df), np.nan, dtype=np.float32)
         valid = t_idx >= 0
+
+        vals = np.full(len(df), np.nan, dtype=np.float32)
         if valid.any():
             vals[valid] = data[t_idx[valid], stn_row[valid], stn_col[valid]]
-
         col_name = "src_" + name
         df[col_name] = vals
         src_cols.append(col_name)
 
-    # Drop rows missing any source
+        for w in ACC_WINDOWS:
+            acc = rolling_sum_exclusive(data, w)
+            acc_vals = np.full(len(df), np.nan, dtype=np.float32)
+            if valid.any():
+                acc_vals[valid] = acc[t_idx[valid], stn_row[valid], stn_col[valid]]
+            acc_name = f"acc_{w}h_{name}"
+            df[acc_name] = acc_vals
+            acc_cols.append(acc_name)
+
     df = df.dropna(subset=src_cols, how="any")
     print("     after source drop: %d records" % len(df), flush=True)
 
     print("[4] Assembling feature matrix ...", flush=True)
     t_cols = [k for k in terrain]
-    feat_cols = src_cols + t_cols + ["lon", "lat", "hour"]
+    feat_cols = src_cols + acc_cols + t_cols + ["lon", "lat", "hour"]
     X = df[feat_cols].values.astype(np.float32)
     y = df["obs"].values.astype(np.float32)
     times = df["time"].values.astype("datetime64[ns]")

@@ -49,6 +49,9 @@ TARGET_CRS     = "EPSG:4490"
 GRID_SHAPE     = (358, 465)
 RAIN_THRESHOLD = 0.1
 
+# ================= 时序特征窗口（小时） =================
+ACC_WINDOWS = [3, 6, 12]
+
 # ================= 数据源定义（ML 用） =================
 DATA_SOURCES = {
     "radar": {"file": "rr_forecast_1h_clipped.nc", "var": "rr_precip"},

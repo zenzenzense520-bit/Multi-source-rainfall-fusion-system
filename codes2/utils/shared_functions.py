@@ -20,6 +20,25 @@ import warnings
 warnings.filterwarnings("ignore")
 
 
+def rolling_sum_exclusive(data: np.ndarray, window: int) -> np.ndarray:
+    """
+    沿时间轴 (axis=0) 计算独占滚动和：每个时间步 i，
+    输出 = sum(data[max(0,i-window) : i])（不含当前时次 i）。
+    """
+    if window <= 0 or len(data) == 0:
+        return np.zeros_like(data)
+    safe = np.nan_to_num(data, 0)
+    cum = np.cumsum(safe, axis=0)
+    result = np.zeros_like(safe)
+    n = len(data)
+    if n > 1:
+        upper = min(window, n)
+        result[1:upper + 1] = cum[:upper]
+        if n > window + 1:
+            result[window + 1:] = cum[window:-1] - cum[:-window - 1]
+    return result
+
+
 def get_base_dir() -> str:
     """返回项目根目录，优先读环境变量 DACHUANG_ROOT，无则根据脚本位置自动定位。"""
     env_val = os.environ.get("DACHUANG_ROOT")

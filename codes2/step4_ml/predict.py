@@ -4,6 +4,7 @@ import os, json, warnings, numpy as np, pandas as pd, xarray as xr, rioxarray
 from scipy.spatial import cKDTree
 from xgboost import XGBClassifier, XGBRegressor
 from config import *
+from utils.shared_functions import rolling_sum_exclusive
 warnings.filterwarnings("ignore")
 
 # ------------------------------------------------------------------
@@ -22,7 +23,7 @@ def load_models():
 # ------------------------------------------------------------------
 
 def load_static_features():
-    """Return static_feat matrix (N_cells x 9), lon_grid, lat_grid"""
+    """Return static_feat matrix (N_cells x 7), lon_grid, lat_grid"""
     files = {
         "elev": "elevation_aligned.tif",
         "slope": "slope_aligned.tif",
@@ -38,13 +39,6 @@ def load_static_features():
             lon, lat = da.x.values, da.y.values
         feat_list.append(np.nan_to_num(da.values.ravel(), 0))
         da.close()
-
-    # aspect -> sin/cos
-    da = rioxarray.open_rasterio(os.path.join(DEM_DIR, "aspect_aligned.tif")).squeeze()
-    rad = np.deg2rad(np.nan_to_num(da.values.ravel(), 0))
-    feat_list.append(np.sin(rad))
-    feat_list.append(np.cos(rad))
-    da.close()
 
     # lon/lat grid (flattened)
     xx, yy = np.meshgrid(lon, lat)
@@ -92,15 +86,14 @@ def build_ref_timeline(sources):
 # 5. Inference per timestep
 # ------------------------------------------------------------------
 
-def infer_timestep(clf, reg, static_feat, src_fields, month, hour, n_cells):
+def infer_timestep(clf, reg, static_feat, src_fields, acc_fields, hour, n_cells):
     """Run one timestep: returns (intensity_field, prob_field)"""
-    # src_fields: list of 4 flat arrays (N_cells,) each
-    src_mat = np.column_stack(src_fields)  # (N_cells, 4)
+    src_mat = np.column_stack(src_fields)
+    acc_mat = np.column_stack(acc_fields) if acc_fields else np.empty((n_cells, 0))
 
-    # month/hour
-    mh = np.full((n_cells, 2), [month, hour], dtype=np.float32)
+    hour_col = np.full((n_cells, 1), hour, dtype=np.float32)
 
-    full_X = np.concatenate([src_mat, static_feat, mh], axis=1)  # (N_cells, 15)
+    full_X = np.concatenate([src_mat, acc_mat, static_feat, hour_col], axis=1)
 
     # Classifier
     prob = clf.predict_proba(full_X)[:, 1]  # (N_cells,)
@@ -134,6 +127,11 @@ def main():
     sources = load_sources()
     print("     loaded: %s" % list(sources.keys()), flush=True)
 
+    # Precompute cumulative sums for temporal features
+    source_cumsum = {}
+    for name, (data, times) in sources.items():
+        source_cumsum[name] = np.nancumsum(np.nan_to_num(data, 0), axis=0)
+
     ref_times = build_ref_timeline(sources)
     n_t = len(ref_times)
     print("     reference timeline: %d steps" % n_t, flush=True)
@@ -148,15 +146,22 @@ def main():
         t_dt = pd.Timestamp(t_ns)
         month, hour = t_dt.month, t_dt.hour
 
-        # For each source, get the field at nearest time
-        src_fields = []
+        src_fields, acc_fields = [], []
         src_names = list(sources.keys())
         for name in src_names:
             data, src_times = sources[name]
             idx = np.argmin(np.abs(src_times.astype("int64") - int(t_ns)))
             src_fields.append(data[idx].ravel())
 
-        I, P = infer_timestep(clf, reg, static_feat, src_fields, month, hour, n_cells)
+            cum = source_cumsum[name]
+            for w in ACC_WINDOWS:
+                if idx < w:
+                    acc_vals = cum[idx].ravel()
+                else:
+                    acc_vals = (cum[idx] - cum[idx - w]).ravel()
+                acc_fields.append(acc_vals)
+
+        I, P = infer_timestep(clf, reg, static_feat, src_fields, acc_fields, hour, n_cells)
         intensity_out[ti] = I
         prob_out[ti] = P
 
