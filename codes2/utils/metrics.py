@@ -4,8 +4,17 @@ import json, os
 from datetime import datetime
 from typing import Any
 
+import numpy as np
+
 PROC = os.path.join(os.path.dirname(os.path.dirname(__file__)), "processed1")
 METRICS_FILE = os.path.join(PROC, "metrics.jsonl")
+
+
+class _NpEncoder(json.JSONEncoder):
+    def default(self, o):
+        if isinstance(o, (np.floating, np.integer)):
+            return o.item()
+        return super().default(o)
 
 
 def log_metrics(
@@ -24,7 +33,7 @@ def log_metrics(
     if extra:
         record.update(extra)
     with open(METRICS_FILE, "a", encoding="utf-8") as f:
-        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        f.write(json.dumps(record, cls=_NpEncoder, ensure_ascii=False) + "\n")
 
 
 def load_metrics(
