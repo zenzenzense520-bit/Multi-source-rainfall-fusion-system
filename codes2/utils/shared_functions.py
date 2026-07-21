@@ -54,7 +54,7 @@ class Config:
     STATION_PATH_257 = os.path.join(BASE_DIR, r"DATA\卢亚静-257气象.xlsx")
     PATH_SHP = os.path.join(BASE_DIR, r"DATA\shp\beijing_cgcs2000.shp")
     TARGET_CRS = "EPSG:4490"
-    MAX_WORKERS = max(1, os.cpu_count() - 2)
+    MAX_WORKERS = min(4, max(1, os.cpu_count() - 2))
     RAIN_THRESHOLD = 0.1
 
 

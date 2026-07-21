@@ -32,7 +32,7 @@ class Config:
     DIR_QM_PARAMS = os.path.join(BASE_DIR, r"processed1\PDF\params")
     DIR_OUTPUT = os.path.join(BASE_DIR, r"processed1\PDF\final_nc")
     RAIN_THRESHOLD = 0.1
-    MAX_WORKERS = max(1, os.cpu_count() - 2)
+    MAX_WORKERS = min(4, max(1, os.cpu_count() - 2))
     DATA_SOURCES = {
         "radar": {"filename": "radar_vglm.nc", "var": "rr_precip_vglm"},
         "dl": {"filename": "dl_vglm.nc", "var": "dl_precip_vglm"},

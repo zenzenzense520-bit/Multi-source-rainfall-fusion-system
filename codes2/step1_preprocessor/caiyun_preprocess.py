@@ -17,7 +17,7 @@ from utils.shared_functions import load_station_data, calculate_accuracy
 warnings.filterwarnings("ignore")
 CY_VAR_SRC = "precip"
 CY_VAR_1H_OUT = "precip_1h"; CY_VAR_2H_OUT = "precip_2h"
-MAX_WORKERS = max(1, os.cpu_count() - 2)
+MAX_WORKERS = min(4, max(1, os.cpu_count() - 2))
 
 def process_single_caiyun(args):
     fpath, src_var, lead_hours, tmpl_path, target_crs = args

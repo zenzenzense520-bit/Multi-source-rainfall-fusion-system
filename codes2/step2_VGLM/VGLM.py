@@ -48,7 +48,7 @@ class Config:
     LOG_CSV = os.path.join(BASE_DIR, r"processed1\VGLM\fuse_log.csv")
     RAIN_THRESHOLD = 0.1
     TARGET_CRS = "EPSG:4490"
-    MAX_WORKERS = max(1, os.cpu_count() - 2)
+    MAX_WORKERS = min(4, max(1, os.cpu_count() - 2))
     BIAS_WARN_THRESHOLD = 0.1
     DATA_SOURCES = {
         "radar": {"filename": "rr_forecast_1h_clipped.nc", "var": "rr_precip"},

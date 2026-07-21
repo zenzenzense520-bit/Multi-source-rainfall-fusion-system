@@ -25,7 +25,7 @@ from utils.shared_functions import load_station_data, calculate_accuracy
 
 warnings.filterwarnings("ignore")
 VAR_NAME_OUT = "dl_precip"
-MAX_WORKERS = max(1, os.cpu_count() - 2)
+MAX_WORKERS = min(4, max(1, os.cpu_count() - 2))
 
 
 def process_single_dl_raw(task):

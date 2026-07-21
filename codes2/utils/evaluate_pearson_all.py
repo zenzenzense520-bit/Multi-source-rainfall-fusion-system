@@ -31,7 +31,7 @@ class Config:
     OUTPUT_CSV = os.path.join(BASE_DIR, r"final_accuracy_report.csv")
 
     RAIN_THRESHOLD = 0.0
-    MAX_WORKERS = max(1, os.cpu_count() - 2)
+    MAX_WORKERS = min(4, max(1, os.cpu_count() - 2))
 
     # 定义数据源结构 (用于顺序输出)
     SOURCES_ORDER = ["radar", "ruisi", "dl", "wg", "ec", "caiyun_1h", "caiyun_2h"]
