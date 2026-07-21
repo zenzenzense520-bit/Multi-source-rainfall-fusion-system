@@ -3,26 +3,12 @@
 import os, warnings, json, numpy as np, pandas as pd, xarray as xr
 from sklearn.metrics import mean_squared_error, r2_score
 from config import *
+from utils.shared_functions import load_station_data
 warnings.filterwarnings("ignore")
 
 OBS_FILE = STATION_FILE
 ML_FILE = os.path.join(OUT_DIR, "precip_ml.nc")
 BMA_FILE = os.path.join(PROC, "final_product", "precip_bma_final.nc")
-
-
-def load_observations():
-    """Load observations, return long DataFrame"""
-    df = pd.read_excel(OBS_FILE)
-    df.columns = [str(c).strip() for c in df.columns]
-    meta = list(df.columns[:4])
-    tc = list(df.columns[4:])
-    long = df.melt(id_vars=meta, value_vars=tc, var_name="ts", value_name="obs")
-    rename = {meta[0]: "sid", meta[2]: "lon", meta[3]: "lat"}
-    long.rename(columns=rename, inplace=True)
-    long["time"] = pd.to_datetime(long["ts"], errors="coerce")
-    long["obs"] = pd.to_numeric(long["obs"], errors="coerce")
-    long = long.dropna(subset=["time", "obs"])
-    return long
 
 
 def extract_at_stations_np(data, times, lon_grid, lat_grid, df_stn, label):
@@ -116,7 +102,7 @@ def main():
     print("=" * 60)
 
     print("\n[1] Loading observations ...", flush=True)
-    df_obs = load_observations()
+    df_obs = load_station_data(OBS_FILE)
     print("     %d records" % len(df_obs), flush=True)
 
     results = []

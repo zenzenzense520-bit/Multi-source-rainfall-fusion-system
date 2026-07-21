@@ -3,23 +3,8 @@
 import os, warnings, numpy as np, pandas as pd, xarray as xr, rioxarray
 from scipy.spatial import cKDTree
 from config import *
-from utils.shared_functions import rolling_sum_exclusive
+from utils.shared_functions import rolling_sum_exclusive, load_station_data
 warnings.filterwarnings("ignore")
-
-
-def load_station_long(path):
-    """Wide xlsx -> long DataFrame (sid, lon, lat, time, obs)"""
-    df = pd.read_excel(path)
-    df.columns = [str(c).strip() for c in df.columns]
-    meta = list(df.columns[:4])
-    tc = list(df.columns[4:])
-    long = df.melt(id_vars=meta, value_vars=tc, var_name="ts", value_name="obs")
-    rename = {meta[0]: "sid", meta[2]: "lon", meta[3]: "lat"}
-    long.rename(columns=rename, inplace=True)
-    long["time"] = pd.to_datetime(long["ts"], errors="coerce")
-    long["obs"] = pd.to_numeric(long["obs"], errors="coerce")
-    long = long[["sid", "lon", "lat", "time", "obs"]].dropna(subset=["time", "obs"])
-    return long
 
 
 def load_terrain():
@@ -91,7 +76,7 @@ def build_dataset(stn_path=None, return_times=False):
         stn_path = STATION_FILE
 
     print("[1] Loading stations ...", flush=True)
-    df = load_station_long(stn_path)
+    df = load_station_data(stn_path)
     print("     %d records" % len(df), flush=True)
 
     print("[2] Loading terrain + grid ...", flush=True)
