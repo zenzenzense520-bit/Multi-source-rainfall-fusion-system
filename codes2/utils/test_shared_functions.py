@@ -24,6 +24,7 @@ from utils.shared_functions import (
     calculate_accuracy,
     get_common_times,
     match_station_to_grid,
+    rolling_sum_exclusive,
     Config
 )
 
@@ -201,6 +202,62 @@ class TestMatchStationToGrid:
         model_vals, obs_vals = match_station_to_grid(df_stn, da)
         assert len(model_vals) == 5
         assert len(obs_vals) == 5
+
+
+class TestRollingSumExclusive:
+    """测试滚动和计算"""
+
+    def test_empty_data(self):
+        """测试空数组返回零"""
+        data = np.array([])
+        result = rolling_sum_exclusive(data, 3)
+        assert result.shape == (0,)
+
+    def test_single_element(self):
+        """测试单元素数组"""
+        data = np.array([5.0])
+        result = rolling_sum_exclusive(data, 3)
+        assert result[0] == 0.0
+
+    def test_window_one(self):
+        """测试窗口为 1"""
+        data = np.array([1.0, 2.0, 3.0])
+        result = rolling_sum_exclusive(data, 1)
+        np.testing.assert_array_almost_equal(result, [0.0, 1.0, 2.0])
+
+    def test_window_larger_than_data(self):
+        """测试窗口大于数组长度"""
+        data = np.array([1.0, 2.0, 3.0])
+        result = rolling_sum_exclusive(data, 10)
+        np.testing.assert_array_almost_equal(result, [0.0, 1.0, 3.0])
+
+    def test_normal_case(self):
+        """测试正常情况 window=3"""
+        data = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+        result = rolling_sum_exclusive(data, 3)
+        expected = np.array([0.0, 1.0, 3.0, 6.0, 9.0, 12.0])
+        np.testing.assert_array_almost_equal(result, expected)
+
+    def test_with_nan(self):
+        """测试含 NaN 值（应视为 0）"""
+        data = np.array([1.0, np.nan, 3.0, 4.0])
+        result = rolling_sum_exclusive(data, 2)
+        np.testing.assert_array_almost_equal(result, [0.0, 1.0, 1.0, 3.0])
+
+    def test_2d_array_time_axis(self):
+        """测试二维数组沿时间轴 (axis=0) 计算"""
+        data = np.array([[1.0, 10.0], [2.0, 20.0], [3.0, 30.0]])
+        result = rolling_sum_exclusive(data, 2)
+        expected = np.array([[0.0, 0.0], [1.0, 10.0], [3.0, 30.0]])
+        np.testing.assert_array_almost_equal(result, expected)
+
+    def test_negative_or_zero_window(self):
+        """测试非正窗口返回全零"""
+        data = np.array([1.0, 2.0, 3.0])
+        result = rolling_sum_exclusive(data, 0)
+        np.testing.assert_array_almost_equal(result, [0.0, 0.0, 0.0])
+        result2 = rolling_sum_exclusive(data, -1)
+        np.testing.assert_array_almost_equal(result2, [0.0, 0.0, 0.0])
 
 
 if __name__ == "__main__":

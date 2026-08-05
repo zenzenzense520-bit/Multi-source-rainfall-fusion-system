@@ -5,4 +5,4 @@ export PYTHONIOENCODING=utf-8
 # 用法: bash scripts/run_bma_train.sh
 
 cd "$(dirname "$0")/.."
-uv run python -m codes2.step4_BMA.01_bma_train_combinatorial
+uv run python -m codes2.step4_BMA.train_combinatorial

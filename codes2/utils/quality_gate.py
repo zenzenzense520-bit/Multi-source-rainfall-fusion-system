@@ -37,7 +37,7 @@ def _check_nan_ratio(ds: xr.Dataset) -> list[str]:
     for var in ds.data_vars:
         dims = ds[var].dims
         if "time" in dims:
-            for t_idx in range(ds.dims["time"]):
+            for t_idx in range(ds.sizes["time"]):
                 da_t = ds[var].isel(time=t_idx)
                 n_nan = int(np.isnan(da_t.values).sum())
                 total = int(da_t.values.size)
@@ -119,15 +119,17 @@ def gate_check(
         )
 
 
-def _set_attrs(ds: xr.Dataset) -> None:
+def _set_attrs(ds: xr.Dataset, stage: str = "preprocessor") -> None:
     """为输出 NC 添加标准元数据"""
     from datetime import datetime
+    from codes2.config import VERSION, PROJECT_NAME
     ds.attrs.update({
         "title": "Beijing 1km Hourly Precipitation Estimation",
-        "project": "Multi-source Precipitation Fusion System",
+        "project": PROJECT_NAME,
+        "version": VERSION,
         "Conventions": "CF-1.8",
         "date_created": datetime.now().isoformat(timespec="seconds"),
-        "processing_stage": "preprocessor",
+        "processing_stage": stage,
         "crs": "EPSG:4490 (CGCS2000)",
     })
     for v in ds.data_vars:

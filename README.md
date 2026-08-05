@@ -104,6 +104,16 @@ uv run python codes2/step5_worst_data_calculation/calculate.py
 
 ---
 
+## 学术论文 / Paper
+
+> 研究草稿（虚构示例）：[基于开源GIS与多源遥感数据融合的北京市1km逐小时降水估计方法研究](docs/论文_多源降水融合_GIS.md)
+> Draft manuscript (fictional example): "1 km hourly precipitation estimation for Beijing based on open-source GIS and multi-source data fusion."
+
+- **内容 / Contents**：VGLM + PDF 统计订正 → BMA 组合融合 → 两阶段 XGBoost 机器学习的完整方法对比
+- **说明 / Note**：文中人物与数据为虚构示例，仅供参考格式与结构
+
+---
+
 ## 关键结果 / Key Results
 
 - **BMA 融合 / BMA fusion**：16 区逐区 NNLS 最优权重，输出 `precip_bma_final.nc`。Per-district NNLS weights across 16 districts.

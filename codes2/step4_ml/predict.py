@@ -1,6 +1,7 @@
 """Full-grid inference with trained two-stage XGBoost models"""
 
 import os, json, warnings, numpy as np, pandas as pd, xarray as xr, rioxarray
+from datetime import datetime
 from scipy.spatial import cKDTree
 from xgboost import XGBClassifier, XGBRegressor
 from config import *
@@ -181,6 +182,15 @@ def main():
             "lon": lon_grid,
         },
     )
+    ds_out.attrs.update({
+        "title": "ML Precipitation Estimation (XGBoost Two-Stage)",
+        "project": PROJECT_NAME,
+        "version": VERSION,
+        "Conventions": "CF-1.8",
+        "date_created": datetime.now().isoformat(timespec="seconds"),
+        "processing_stage": "ml_predict",
+    })
+    ds_out.rio.write_crs(TARGET_CRS, inplace=True)
     ds_out.to_netcdf(os.path.join(OUT_DIR, "precip_ml.nc"))
     print("     precip_ml.nc saved (%d steps)" % n_t, flush=True)
 

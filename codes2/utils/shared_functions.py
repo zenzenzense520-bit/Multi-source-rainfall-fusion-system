@@ -12,12 +12,14 @@ shared_functions.py - 公共函数模块
 """
 
 import os
+import logging
 import numpy as np
 import pandas as pd
 import xarray as xr
 import warnings
 
 warnings.filterwarnings("ignore")
+logger = logging.getLogger(__name__)
 
 
 def rolling_sum_exclusive(data: np.ndarray, window: int) -> np.ndarray:
@@ -31,11 +33,13 @@ def rolling_sum_exclusive(data: np.ndarray, window: int) -> np.ndarray:
     cum = np.cumsum(safe, axis=0)
     result = np.zeros_like(safe)
     n = len(data)
-    if n > 1:
-        upper = min(window, n)
-        result[1:upper + 1] = cum[:upper]
-        if n > window + 1:
-            result[window + 1:] = cum[window:-1] - cum[:-window - 1]
+    if n <= 1:
+        return result
+    if window >= n:
+        result[1:] = cum[:-1]
+    else:
+        result[1:window + 1] = cum[:window]
+        result[window + 1:] = cum[window:-1] - cum[:-window - 1]
     return result
 
 
@@ -74,7 +78,7 @@ def load_station_data(path: str, print_info: bool = True) -> pd.DataFrame | None
     """
     try:
         if print_info:
-            print(f"  [Data] 读取站点: {os.path.basename(path)}")
+            logger.info("读取站点: %s", os.path.basename(path))
 
         df = pd.read_excel(path)
         df.columns = [str(c).strip() for c in df.columns]
@@ -102,13 +106,13 @@ def load_station_data(path: str, print_info: bool = True) -> pd.DataFrame | None
         result = df_long.dropna(subset=["time", "obs"])
 
         if print_info:
-            print(f"       有效记录: {len(result)}")
+            logger.info("有效记录: %d", len(result))
 
         return result
 
     except Exception as e:
         if print_info:
-            print(f"  [FAIL] 站点读取失败: {e}")
+            logger.error("站点读取失败: %s", e)
         return None
 
 
@@ -214,11 +218,7 @@ def calculate_accuracy(
     result = {"RMSE": rmse, "Bias": bias, "Corr": corr}
 
     if print_result:
-        print(f"  Bias={bias:.4f}, RMSE={rmse:.4f}, Corr={corr:.4f}")
-
-    from utils.metrics import log_metrics
-    log_metrics(var_name or "unknown", "preprocess", result)
-
+        logger.info("Bias=%.4f, RMSE=%.4f, Corr=%.4f", bias, rmse, corr)
     return result
 
 
@@ -275,5 +275,5 @@ def match_station_to_grid(
         obs_vals = df_valid["obs"].values
         return model_vals, obs_vals
     except Exception as e:
-        print(f"    匹配失败: {e}")
+        logger.warning("匹配失败: %s", e)
         return np.array([]), np.array([])

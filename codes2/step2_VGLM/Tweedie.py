@@ -11,7 +11,8 @@ VGLM.py (全局最终版: Tweedie算法 + 多地形因子 + 完整精度报告)
 """
 
 import os
-from utils.shared_functions import get_base_dir
+import logging
+from utils.shared_functions import get_base_dir, load_station_data, standardize_dims, calculate_accuracy
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -19,7 +20,6 @@ import rioxarray
 import joblib
 import traceback
 from rasterio.enums import Resampling
-# 引入 Tweedie 和 Ridge
 from sklearn.linear_model import LogisticRegression, TweedieRegressor, Ridge
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import make_pipeline
@@ -28,6 +28,7 @@ from tqdm import tqdm
 import warnings
 
 warnings.filterwarnings("ignore")
+logger = logging.getLogger(__name__)
 
 
 class Config:
@@ -69,77 +70,6 @@ os.makedirs(Config.DIR_OUTPUT, exist_ok=True)
 
 # ----------------- 工具函数 -----------------
 
-def load_station_data(path):
-    print(f"  [Data] 读取站点文件: {os.path.basename(path)}...", flush=True)
-    try:
-        df = pd.read_excel(path)
-        df.columns = [str(c).strip() for c in df.columns]
-        id_vars = df.columns[:4]
-        time_cols = df.columns[4:]
-        df_long = df.melt(id_vars=id_vars, value_vars=time_cols, var_name="time_str", value_name="obs")
-        rename_map = {df.columns[0]: "sid", df.columns[2]: "lon", df.columns[3]: "lat"}
-        df_long.rename(columns=rename_map, inplace=True)
-        df_long["time"] = pd.to_datetime(df_long["time_str"], errors="coerce")
-        df_long["obs"] = pd.to_numeric(df_long["obs"], errors="coerce")
-        return df_long.dropna(subset=["time", "obs"])
-    except Exception as e:
-        print(f"  ❌ 站点读取失败: {e}", flush=True)
-        return None
-
-
-def standardize_dims_xy(da):
-    rename_dict = {}
-    if "lon" in da.dims: rename_dict["lon"] = "x"
-    if "lat" in da.dims: rename_dict["lat"] = "y"
-    if rename_dict: da = da.rename(rename_dict)
-    try:
-        da = da.rio.set_spatial_dims(x_dim="x", y_dim="y")
-    except:
-        pass
-    return da
-
-
-def standardize_dims_lonlat(da):
-    rename_dict = {}
-    if "x" in da.dims: rename_dict["x"] = "lon"
-    if "y" in da.dims: rename_dict["y"] = "lat"
-    if rename_dict: da = da.rename(rename_dict)
-    return da
-
-
-def calculate_accuracy(ds_or_da, df_stn, var_name=None):
-    if isinstance(ds_or_da, xr.Dataset):
-        if var_name is None: return None
-        da = ds_or_da[var_name]
-    else:
-        da = ds_or_da
-
-    da = standardize_dims_lonlat(da)
-    t_min, t_max = da.time.min().values, da.time.max().values
-    df_sub = df_stn[(df_stn["time"] >= t_min) & (df_stn["time"] <= t_max)]
-    if df_sub.empty: return None
-
-    lons = xr.DataArray(df_sub["lon"].values, dims="pt")
-    lats = xr.DataArray(df_sub["lat"].values, dims="pt")
-    times = xr.DataArray(df_sub["time"].values, dims="pt")
-
-    try:
-        m = da.sel(lon=lons, lat=lats, time=times, method="nearest").values
-    except:
-        return None
-
-    o = df_sub["obs"].values
-    mask = np.isfinite(m) & np.isfinite(o)
-    m, o = m[mask], o[mask]
-
-    if len(m) > 0:
-        bias = np.mean(m - o)
-        rmse = np.sqrt(np.mean((m - o) ** 2))
-        corr = np.corrcoef(m, o)[0, 1] if len(m) > 1 and np.std(m) > 0 and np.std(o) > 0 else 0
-        return {"RMSE": rmse, "Bias": bias, "Corr": corr}
-    return None
-
-
 def prepare_topo_features(da_model):
     """
     智能读取所有可用的地形特征
@@ -159,12 +89,12 @@ def prepare_topo_features(da_model):
     for p in optional_paths:
         if os.path.exists(p): valid_paths.append(p)
 
-    da_model = standardize_dims_xy(da_model)
+    da_model = standardize_dims(da_model, to_lonlat=False)
     feature_arrays = []
 
     for p in valid_paths:
         d = rioxarray.open_rasterio(p, masked=True).squeeze()
-        d = standardize_dims_xy(d)
+        d = standardize_dims(d, to_lonlat=False)
         d = d.rio.reproject_match(da_model, resampling=Resampling.bilinear)
         # 填补 NaN 为 0 (重要，否则模型报错)
         val = np.nan_to_num(d.values.ravel(), 0)
@@ -201,11 +131,11 @@ def train_single_source(source_name, file_info, df_stn, _unused):
         if da_model.rio.crs is None: da_model.rio.write_crs(Config.TARGET_CRS, inplace=True)
 
         # 准备所有地形特征
-        da_model_xy = standardize_dims_xy(da_model)
+        da_model_xy = standardize_dims(da_model, to_lonlat=False)
         topo_feats_list = prepare_topo_features(da_model_xy)  # List of flat arrays
 
         # 转回 lon/lat 提取站点
-        da_model_ll = standardize_dims_lonlat(da_model)
+        da_model_ll = standardize_dims(da_model, to_lonlat=True)
         valid_times = da_model.time.values
         df_valid = df_stn[df_stn["time"].isin(valid_times)].dropna()
 
@@ -327,12 +257,12 @@ def predict_single_source(source_name, file_info, df_stn):
         if da_p.rio.crs is None: da_p.rio.write_crs(Config.TARGET_CRS, inplace=True)
 
         # 1. 评估原始精度
-        metrics_raw = calculate_accuracy(da_p, df_stn)
+        metrics_raw = calculate_accuracy(da_p, df_stn, print_result=False)
         if metrics_raw is None:
             metrics_raw = {"RMSE": np.nan, "Bias": np.nan, "Corr": np.nan}
 
         # 2. 准备地形
-        da_p_xy = standardize_dims_xy(da_p)
+        da_p_xy = standardize_dims(da_p, to_lonlat=False)
         topo_feats_list = prepare_topo_features(da_p_xy)
 
         # 3. 逐时次预测
@@ -348,10 +278,10 @@ def predict_single_source(source_name, file_info, df_stn):
         final_data = np.array(results_flat).reshape(T, H, W)
 
         da_vglm = da_p.copy(data=final_data)
-        da_vglm = standardize_dims_lonlat(da_vglm)
+        da_vglm = standardize_dims(da_vglm, to_lonlat=True)
 
         # 4. 评估新精度
-        metrics_new = calculate_accuracy(da_vglm, df_stn)
+        metrics_new = calculate_accuracy(da_vglm, df_stn, print_result=False)
         if metrics_new is None:
             metrics_new = {"RMSE": np.nan, "Bias": np.nan, "Corr": np.nan}
 
@@ -381,7 +311,7 @@ def predict_single_source(source_name, file_info, df_stn):
         }
 
     except Exception as e:
-        print(f"  ❌ [{source_name}] 预测失败: {e}", flush=True)
+        logger.error("[%s] 预测失败: %s", source_name, e)
         return None
 
 
@@ -389,17 +319,17 @@ def predict_single_source(source_name, file_info, df_stn):
 
 def main():
     if __name__ != '__main__': return
-    print(f"🚀 启动 VGLM 升级版 (Tweedie + Multi-Topo)...")
+    logger.info("启动 VGLM 升级版 (Tweedie + Multi-Topo)...")
 
     if not os.path.exists(Config.PATH_DEM_TIF):
-        print("❌ 缺少基础地形文件", flush=True);
+        logger.error("缺少基础地形文件");
         return
 
     df_stn = load_station_data(Config.PATH_STATION)
     if df_stn is None: return
 
     # 并行训练
-    print("\n>>> 阶段 1: 并行模型训练...", flush=True)
+    logger.info(">>> 阶段 1: 并行模型训练...")
     with ProcessPoolExecutor(max_workers=Config.MAX_WORKERS) as executor:
         futures = {
             executor.submit(train_single_source, name, info, df_stn, None): name
@@ -411,10 +341,10 @@ def main():
             if success:
                 tqdm.write(f"  [OK] {name}")
             else:
-                tqdm.write(f"  ❌ [Fail] {name}: {msg}")
+                tqdm.write(f"  [Fail] {name}: {msg}")
 
     # 并行预测 + 评估
-    print("\n>>> 阶段 2: 并行全场校正与评估...", flush=True)
+    logger.info(">>> 阶段 2: 并行全场校正与评估...")
     results = []
     with ProcessPoolExecutor(max_workers=Config.MAX_WORKERS) as executor:
         futures = {
@@ -426,10 +356,10 @@ def main():
             if res: results.append(res)
 
     # 打印汇总
-    print("\n" + "=" * 115)
-    print(
+    logger.info("=" * 115)
+    logger.info(
         f"{'Source':<12} | {'Choice':<15} | {'RMSE(Raw)':<10} | {'RMSE(VGLM)':<10} | {'Corr(Raw)':<10} | {'Corr(VGLM)':<10} | {'Improvement':<12}")
-    print("-" * 115)
+    logger.info("-" * 115)
 
     for item in results:
         src = item["source"]
@@ -447,11 +377,11 @@ def main():
             imp = (rmse_r - rmse_n) / rmse_r * 100
             imp_str = f"{imp:+.1f}%"
 
-        print(
+        logger.info(
             f"{src:<12} | {choice:<15} | {rmse_r:<10.4f} | {rmse_n:<10.4f} | {corr_r:<10.4f} | {corr_n:<10.4f} | {imp_str:<12}")
 
-    print("-" * 115)
-    print("\n🎉 VGLM 处理结束。", flush=True)
+    logger.info("-" * 115)
+    logger.info("VGLM 处理结束。")
 
 
 if __name__ == "__main__":

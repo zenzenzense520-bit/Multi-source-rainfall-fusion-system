@@ -1,7 +1,7 @@
 ﻿#!/usr/bin/env python
 # coding: utf-8
 """
-01_bma_train_combinatorial.py (Corr输出版)
+train_combinatorial.py (Corr输出版)
 功能：
 1. 极速读取所有源数据 (Vectorized IO + 稀疏匹配)。
 2. 并行暴力搜索所有源组合的最优 BMA 权重。

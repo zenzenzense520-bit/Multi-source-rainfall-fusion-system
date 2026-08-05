@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # coding: utf-8
 """
-02_bma_predict_best.py (最终拼图版)
+predict_best.py (最终拼图版)
 功能：
 1. 读取各行政区最优 BMA 组合配置 (bma_combinatorial_results.csv)。
 2. 读取所需的 PDF 校正后 NC 文件。
@@ -10,6 +10,7 @@
 5. 输出最终融合产品。
 """
 import os
+from datetime import datetime
 from utils.shared_functions import get_base_dir
 import ast
 import numpy as np
@@ -228,6 +229,14 @@ def main():
     )
 
     ds_final = da_final.to_dataset()
+    ds_final.attrs.update({
+        "title": "BMA Multi-Source Precipitation Fusion (District-based)",
+        "project": "Multi-source Precipitation Fusion System",
+        "version": "1.3.0",
+        "Conventions": "CF-1.8",
+        "date_created": datetime.now().isoformat(timespec="seconds"),
+        "processing_stage": "bma_fusion",
+    })
     ds_final.rio.write_crs(Config.TARGET_CRS, inplace=True)
     ds_final.to_netcdf(Config.PATH_OUTPUT_NC)
 

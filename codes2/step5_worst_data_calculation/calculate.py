@@ -9,7 +9,7 @@
 """
 
 import os
-from utils.shared_functions import get_base_dir
+from utils.shared_functions import get_base_dir, standardize_dims
 import numpy as np
 import xarray as xr
 import pandas as pd
@@ -45,14 +45,6 @@ class Config:
 
 
 os.makedirs(Config.DIR_OUTPUT, exist_ok=True)
-
-
-def standardize_dims(ds):
-    rename = {}
-    if "x" in ds.dims: rename["x"] = "lon"
-    if "y" in ds.dims: rename["y"] = "lat"
-    if rename: ds = ds.rename(rename)
-    return ds
 
 
 def apply_spatial_filter(da, method="none"):
@@ -168,8 +160,15 @@ def main():
 
     ds_out.rio.write_crs(Config.TARGET_CRS, inplace=True)
 
-    ds_out.attrs["title"] = "Extreme Scenario Dataset (Refined)"
-    ds_out.attrs["source_list"] = ", ".join(valid_sources)
+    ds_out.attrs.update({
+        "title": "Extreme Scenario Dataset (Refined)",
+        "project": "Multi-source Precipitation Fusion System",
+        "version": "1.3.0",
+        "source_list": ", ".join(valid_sources),
+        "Conventions": "CF-1.8",
+        "date_created": datetime.now().isoformat(timespec="seconds"),
+        "processing_stage": "worst_case",
+    })
 
     out_file = os.path.join(Config.DIR_OUTPUT, Config.OUTPUT_FILENAME)
     ds_out.to_netcdf(out_file)

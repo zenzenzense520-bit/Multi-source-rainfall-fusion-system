@@ -18,6 +18,7 @@ import warnings
 from scipy.spatial import cKDTree
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from tqdm import tqdm
+from utils.shared_functions import load_station_data, standardize_dims
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "codes2"))
 from utils.shared_functions import get_base_dir
@@ -82,34 +83,6 @@ class Config:
         "Stage": "Product",
         "Path": r"processed1\final_product\precip_bma_final.nc"
     }
-
-
-# ================= 工具函数 =================
-
-def load_station_data(path):
-    print(f"[Data] 读取站点: {os.path.basename(path)}")
-    try:
-        df = pd.read_excel(path)
-        df.columns = [str(c).strip() for c in df.columns]
-        id_vars = df.columns[:4]
-        time_cols = df.columns[4:]
-        df_long = df.melt(id_vars=id_vars, value_vars=time_cols, var_name="time_str", value_name="obs")
-        rename_map = {df.columns[0]: "sid", df.columns[2]: "lon", df.columns[3]: "lat"}
-        df_long.rename(columns=rename_map, inplace=True)
-        df_long["time"] = pd.to_datetime(df_long["time_str"], errors='coerce')
-        df_long["obs"] = pd.to_numeric(df_long["obs"], errors='coerce')
-        return df_long.dropna(subset=["time", "obs"])
-    except Exception as e:
-        print(f"❌ 站点读取失败: {e}")
-        return None
-
-
-def standardize_dims(ds):
-    rename = {}
-    if "x" in ds.dims: rename["x"] = "lon"
-    if "y" in ds.dims: rename["y"] = "lat"
-    if rename: ds = ds.rename(rename)
-    return ds
 
 
 # ================= 极速评估内核 (Worker) =================

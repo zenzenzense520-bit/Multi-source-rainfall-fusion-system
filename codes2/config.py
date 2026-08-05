@@ -5,6 +5,7 @@
 
 import os
 import sys
+from pathlib import Path
 
 _codes2 = os.path.dirname(os.path.abspath(__file__))
 if _codes2 not in sys.path:
@@ -13,22 +14,22 @@ if _codes2 not in sys.path:
 from utils.shared_functions import get_base_dir
 
 # ================= 根目录 =================
-BASE_DIR = get_base_dir()
+BASE_DIR = Path(get_base_dir())
 
 # ================= 输入数据目录（预处理用）=================
-DIR_RADAR  = os.path.join(BASE_DIR, r"DATA\compressed\测雨雷达2025-07-22 08_00_00-2025-08-01 23_59_00\weather")
-DIR_RUISI  = os.path.join(BASE_DIR, r"DATA\compressed\睿思722-801数据\睿思722-801数据")
-DIR_EC     = os.path.join(BASE_DIR, r"DATA\compressed\欧洲 EC2025-07-22 08_00_00-2025-08-01 23_59_00\weather")
-DIR_WG     = os.path.join(BASE_DIR, r"DATA\compressed\智能网格2025-07-22 08_00_00-2025-08-01 23_59_00\weather")
-DIR_DL     = os.path.join(BASE_DIR, r"DATA\compressed\水利部短期预报2025-07-22 08_00_00-2025-08-01 23_59_00\weather")
-DIR_CAIYUN = os.path.join(BASE_DIR, r"DATA\compressed\his_data")
+DIR_RADAR  = BASE_DIR / "DATA" / "compressed" / "测雨雷达2025-07-22 08_00_00-2025-08-01 23_59_00" / "weather"
+DIR_RUISI  = BASE_DIR / "DATA" / "compressed" / "睿思722-801数据" / "睿思722-801数据"
+DIR_EC     = BASE_DIR / "DATA" / "compressed" / "欧洲 EC2025-07-22 08_00_00-2025-08-01 23_59_00" / "weather"
+DIR_WG     = BASE_DIR / "DATA" / "compressed" / "智能网格2025-07-22 08_00_00-2025-08-01 23_59_00" / "weather"
+DIR_DL     = BASE_DIR / "DATA" / "compressed" / "水利部短期预报2025-07-22 08_00_00-2025-08-01 23_59_00" / "weather"
+DIR_CAIYUN = BASE_DIR / "DATA" / "compressed" / "his_data"
 
 # ================= 辅助文件 =================
-SHP_PATH     = os.path.join(BASE_DIR, r"DATA\shp\beijing_cgcs2000.shp")
-STATION_PATH = os.path.join(BASE_DIR, r"DATA\卢亚静-257气象.xlsx")
+SHP_PATH     = BASE_DIR / "DATA" / "shp" / "beijing_cgcs2000.shp"
+STATION_PATH = BASE_DIR / "DATA" / "卢亚静-257气象.xlsx"
 
 # ================= DEM / 地形 =================
-DEM_DIR = os.path.join(BASE_DIR, r"DATA\DEM_related")
+DEM_DIR = BASE_DIR / "DATA" / "DEM_related"
 TERRAIN_FILES = [
     "elevation_aligned.tif", "slope_aligned.tif", "aspect_aligned.tif",
     "roughness_aligned.tif", "tpi_aligned.tif", "tri_aligned.tif",
@@ -36,13 +37,18 @@ TERRAIN_FILES = [
 TERRAIN_NAMES = ["elev", "slope", "rough", "tpi", "tri"]
 
 # ================= 输出目录 =================
-PROC             = os.path.join(BASE_DIR, "processed1")
-OUT_DIR_CLIP     = os.path.join(PROC, "clipped_v2")
+PROC             = BASE_DIR / "processed1"
+OUT_DIR_CLIP     = PROC / "clipped_v2"
 OUT_DIR_NC       = OUT_DIR_CLIP
-OUT_DIR_ML       = os.path.join(PROC, "ml_model")
+OUT_DIR_ML       = PROC / "ml_model"
 
 # ================= 模板 =================
-MASTER_TEMPLATE_PATH = os.path.join(OUT_DIR_CLIP, "grid_template_radar.nc")
+MASTER_TEMPLATE_PATH = OUT_DIR_CLIP / "grid_template_radar.nc"
+
+# ================= 项目版本与元数据 =================
+VERSION = "1.3.0"
+PROJECT_NAME = "Multi-source Precipitation Fusion System"
+PROJECT_DOI = None
 
 # ================= 系统配置 =================
 TARGET_CRS     = "EPSG:4490"
@@ -61,12 +67,12 @@ DATA_SOURCES = {
 }
 
 # ================= MB 向后兼容别名 =================
-DATA       = os.path.join(BASE_DIR, "DATA")
+DATA       = BASE_DIR / "DATA"
 SHP        = SHP_PATH
 CLIP       = OUT_DIR_CLIP
 STATION_FILE = STATION_PATH
 OUT_DIR    = OUT_DIR_ML
-EVENT_DIR  = os.path.join(DATA, "2025年多场次")
+EVENT_DIR  = DATA / "2025年多场次"
 BASE       = BASE_DIR
 
 # ================= ML 训练参数 =================
@@ -91,5 +97,5 @@ XGB_PARAMS_REG = {
 }
 
 # ================= 自动创建目录 =================
-os.makedirs(OUT_DIR_CLIP, exist_ok=True)
-os.makedirs(OUT_DIR_ML, exist_ok=True)
+OUT_DIR_CLIP.mkdir(parents=True, exist_ok=True)
+OUT_DIR_ML.mkdir(parents=True, exist_ok=True)
