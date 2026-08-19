@@ -22,6 +22,7 @@ import warnings
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from utils.shared_functions import load_station_data, get_common_times
 from utils.shared_functions import get_base_dir
+from utils.memory import resolve_max_workers
 warnings.filterwarnings("ignore")
 class Config:
     BASE_DIR = get_base_dir()
@@ -40,7 +41,7 @@ class Config:
     }
 
     MIN_MEMBERS = 2
-    MAX_WORKERS = 4
+    MAX_WORKERS = resolve_max_workers()  # 统一并发配置
 
 
 os.makedirs(Config.DIR_MODELS, exist_ok=True)

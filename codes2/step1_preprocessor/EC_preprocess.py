@@ -16,7 +16,7 @@ from utils.logger import setup_logger  # 日志输出到 logs/
 from utils.shared_functions import load_station_data, calculate_accuracy
 warnings.filterwarnings("ignore")
 VAR_NAME_OUT = "ec_precip"
-MAX_WORKERS = min(4, max(1, os.cpu_count() - 2))
+MAX_WORKERS = config.MAX_WORKERS  # 统一并发配置
 
 def process_single_ec_raw(task):
     vt, fpath, tmpl_path, crs = task
@@ -91,6 +91,10 @@ def main():
     print(f"✅ 增量保存成功: {out_path}")
     df_stn = load_station_data(config.STATION_PATH)
     if df_stn is not None: calculate_accuracy(ds_clip, df_stn, VAR_NAME_OUT)
+
+    # 显式释放大对象，降低写盘期内存峰值
+    del data_list, das, ds_clip
+    ds_final.close()
 
 if __name__ == "__main__":
     main()

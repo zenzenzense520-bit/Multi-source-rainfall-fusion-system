@@ -17,7 +17,7 @@ from utils.shared_functions import load_station_data, calculate_accuracy
 warnings.filterwarnings("ignore")
 CY_VAR_SRC = "precip"
 CY_VAR_1H_OUT = "precip_1h"; CY_VAR_2H_OUT = "precip_2h"
-MAX_WORKERS = min(4, max(1, os.cpu_count() - 2))
+MAX_WORKERS = config.MAX_WORKERS  # 统一并发配置
 
 def process_single_caiyun(args):
     fpath, src_var, lead_hours, tmpl_path, target_crs = args
@@ -81,6 +81,7 @@ def process_caiyun_parallel(nc_files, src_var, lead_hours, out_var, out_path):
     if not da_list: return None
     print(f"\n[MERGE] 合并 {len(da_list)} 个时次...")
     da_all = xr.concat(da_list, dim="time").sortby("time").rio.write_crs(config.TARGET_CRS)
+    del da_list  # 显式释放临时列表
     gdf = gpd.read_file(config.SHP_PATH).to_crs(config.TARGET_CRS)
     return da_all.rio.clip(gdf.geometry, gdf.crs, drop=True).to_dataset(name=out_var)
 
@@ -97,6 +98,7 @@ def main():
         append_ds_to_nc_with_gate(ds_1h, out_1h)  # 增量：质量门控 + 追加写入
         print(f"✅ 增量保存成功: {out_1h}")
         if df_stn is not None: calculate_accuracy(ds_1h, df_stn, CY_VAR_1H_OUT)
+        ds_1h.close()  # 显式释放
 
     out_2h = os.path.join(config.OUT_DIR_CLIP, "caiyun_forecast_2h_clipped.nc")
     ds_2h = process_caiyun_parallel(nc_files, CY_VAR_SRC, 2, CY_VAR_2H_OUT, out_2h)
@@ -104,6 +106,7 @@ def main():
         append_ds_to_nc_with_gate(ds_2h, out_2h)  # 增量：质量门控 + 追加写入
         print(f"✅ 增量保存成功: {out_2h}")
         if df_stn is not None: calculate_accuracy(ds_2h, df_stn, CY_VAR_2H_OUT)
+        ds_2h.close()  # 显式释放
 
 if __name__ == "__main__":
     main()

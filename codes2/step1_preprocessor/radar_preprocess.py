@@ -29,7 +29,7 @@ warnings.filterwarnings("ignore")
 # 配置
 # ======================
 VAR_NAME_OUT = "rr_precip"
-MAX_WORKERS = min(4, max(1, os.cpu_count() - 2))
+MAX_WORKERS = config.MAX_WORKERS  # 统一并发配置（config.py 单一真相源）
 
 
 # ======================
@@ -140,6 +140,10 @@ def main():
     df_stn = load_station_data(config.STATION_PATH)
     if df_stn is not None:
         calculate_accuracy(ds_merged, df_stn, VAR_NAME_OUT)
+
+    # 显式释放大对象，降低写盘期内存峰值
+    del hourly_buffer, aggregated_list
+    ds_merged.close()
 
 
 if __name__ == "__main__":

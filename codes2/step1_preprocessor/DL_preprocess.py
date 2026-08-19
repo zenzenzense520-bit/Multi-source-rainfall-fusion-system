@@ -25,7 +25,7 @@ from utils.shared_functions import load_station_data, calculate_accuracy
 
 warnings.filterwarnings("ignore")
 VAR_NAME_OUT = "dl_precip"
-MAX_WORKERS = min(4, max(1, os.cpu_count() - 2))
+MAX_WORKERS = config.MAX_WORKERS  # 统一并发配置
 
 
 def process_single_dl_raw(task):
@@ -119,6 +119,10 @@ def main():
     # 直接调用
     df_stn = load_station_data(config.STATION_PATH)
     if df_stn is not None: calculate_accuracy(ds_clip, df_stn, VAR_NAME_OUT)
+
+    # 显式释放大对象，降低写盘期内存峰值
+    del data_list, das, ds_clip
+    ds_merged.close()
 
 
 if __name__ == "__main__":

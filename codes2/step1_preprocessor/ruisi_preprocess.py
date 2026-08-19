@@ -27,7 +27,7 @@ from utils.shared_functions import load_station_data, calculate_accuracy
 warnings.filterwarnings("ignore")
 
 VAR_NAME = "ruisi_1h"
-MAX_WORKERS = min(4, max(1, os.cpu_count() - 2))
+MAX_WORKERS = config.MAX_WORKERS  # 统一并发配置
 
 
 # ======================
@@ -119,6 +119,10 @@ def main():
     df_stn = load_station_data(config.STATION_PATH)
     if df_stn is not None:
         calculate_accuracy(ds_clip, df_stn, VAR_NAME)
+
+    # 显式释放大对象，降低写盘期内存峰值
+    del result_das
+    ds_clip.close()
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ _codes2 = os.path.dirname(os.path.abspath(__file__))
 if _codes2 not in sys.path:
     sys.path.insert(0, _codes2)
 
+from utils.memory import resolve_max_workers
 from utils.shared_functions import get_base_dir
 
 # ================= 根目录 =================
@@ -54,6 +55,12 @@ PROJECT_DOI = None
 TARGET_CRS     = "EPSG:4490"
 GRID_SHAPE     = (358, 465)
 RAIN_THRESHOLD = 0.1
+# 并行 worker 数（单一真相源）：
+# 优先环境变量 DACHUANG_MAX_WORKERS，其次基于可用内存动态估算，上限默认 4。
+# 各脚本/模块一律引用 config.MAX_WORKERS，禁止重复 os.cpu_count()-2。
+MAX_WORKERS = resolve_max_workers()
+# 外层并行调度（dispatch.py 子进程并发）同样受内存约束
+DISPATCH_MAX_WORKERS = MAX_WORKERS
 
 # ================= 时序特征窗口（小时） =================
 ACC_WINDOWS = [3, 6, 12]

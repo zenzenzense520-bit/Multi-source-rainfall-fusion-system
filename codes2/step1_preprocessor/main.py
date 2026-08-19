@@ -8,6 +8,8 @@ import glob
 import pandas as pd
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from utils.logger import setup_logger, get_log_file  # 日志输出到 logs/
+import config
+from utils.pathguard import verify_inputs
 
 # 定义脚本执行顺序
 SCRIPTS = [
@@ -126,6 +128,8 @@ def clean_all_outputs():
 
 if __name__ == "__main__":
     setup_logger()
+    # 全量/增量入口统一前置校验（模板、站点、SHP 必须存在）
+    verify_inputs(config)
     force_full = "--full" in sys.argv
     mode = "FULL" if force_full else "INCREMENTAL"
     print(f"🚀 开始一键全流程预处理 (模式: {mode})")

@@ -22,6 +22,7 @@ from utils.shared_functions import load_station_data, standardize_dims
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "codes2"))
 from utils.shared_functions import get_base_dir
+from utils.memory import resolve_max_workers
 
 warnings.filterwarnings("ignore")
 
@@ -32,7 +33,7 @@ class Config:
     OUTPUT_CSV = os.path.join(BASE_DIR, r"final_accuracy_report.csv")
 
     RAIN_THRESHOLD = 0.0
-    MAX_WORKERS = min(4, max(1, os.cpu_count() - 2))
+    MAX_WORKERS = resolve_max_workers()  # 统一并发配置
 
     # 定义数据源结构 (用于顺序输出)
     SOURCES_ORDER = ["radar", "ruisi", "dl", "wg", "ec", "caiyun_1h", "caiyun_2h"]

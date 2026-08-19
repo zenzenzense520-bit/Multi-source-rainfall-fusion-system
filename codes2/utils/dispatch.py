@@ -76,13 +76,16 @@ def scan_all_sources(config_module) -> list[SourceInfo]:
 
 # ============= 并行执行 =============
 
-def _run_one(script: str) -> dict:
+def _run_one(script: str, internal_workers: int | None = None) -> dict:
     name = script.replace("_preprocess.py", "")
     start = time.time()
     logger.info(">>> 并行运行: %s", script)
     # 使用项目 .venv 的 Python，并设置 PYTHONUTF8=1 避免中文路径乱码
     env = os.environ.copy()
     env["PYTHONUTF8"] = "1"
+    # 降级重试时显式限制子进程内部并发（config.MAX_WORKERS 会读取该环境变量）
+    if internal_workers is not None:
+        env["DACHUANG_MAX_WORKERS"] = str(internal_workers)
     venv_python = os.path.join(os.path.dirname(SCRIPT_DIR), ".venv", "Scripts", "python.exe")
     if not os.path.exists(venv_python):
         venv_python = sys.executable
@@ -106,20 +109,80 @@ def _run_one(script: str) -> dict:
         "stdout": ret.stdout,
         "stderr": ret.stderr,
         "returncode": ret.returncode,
+        "attempt": 1,
     }
+
+
+def _is_oom(r: dict) -> bool:
+    """判断子进程失败是否由内存不足导致（进化.md #004 页面文件崩溃）。"""
+    txt = (r.get("stderr") or "") + (r.get("stdout") or "")
+    return ("WinError 1455" in txt) or ("MemoryError" in txt) or ("页面文件太小" in txt)
 
 
 def run_preprocessors_parallel(
     scripts: list[str],
-    max_workers: int = 4,
+    max_workers: int | None = None,
+    max_retries: int = 2,
 ) -> list[dict]:
-    results: list[dict] = []
-    with ThreadPoolExecutor(max_workers=max_workers) as ex:
-        futures = {ex.submit(_run_one, s): s for s in scripts}
-        for f in as_completed(futures):
-            results.append(f.result())
-    results.sort(key=lambda r: r["source"])
-    return results
+    """并行运行预处理器，带 OOM 降级重试。
+
+    - max_workers 为 None 时取脚本数（外层子进程并发上限较低，安全）
+    - 某个子进程因内存不足失败时，workers 减半后重试，最多 max_retries 次
+    - 非内存失败不重试（重跑无意义）
+    """
+    workers = max_workers if max_workers is not None else len(scripts)
+    workers = max(1, workers)
+    initial_workers = workers
+    retries: dict[str, int] = {s: 0 for s in scripts}
+    attempts: dict[str, int] = {s: 1 for s in scripts}
+    results: dict[str, dict] = {}
+    pending = list(scripts)
+
+    while pending:
+        batch: list[dict] = []
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            futures = {ex.submit(_run_one, s, workers): s for s in pending}
+            for f in as_completed(futures):
+                batch.append(f.result())
+        for r in batch:
+            r["attempt"] = attempts.get(r["script"], 1)
+            results[r["script"]] = r
+
+        retry_pending: list[str] = []
+        for r in batch:
+            if not r["ok"] and _is_oom(r):
+                retry_pending.append(r["script"])
+
+        if not retry_pending:
+            break
+
+        workers = max(1, workers // 2)
+        next_pending: list[str] = []
+        for s in retry_pending:
+            r = results[s]
+            if retries[s] >= max_retries:
+                logger.warning("[DEGRADE] %s 重试次数已达上限，保持失败", s)
+                continue
+            retries[s] += 1
+            attempts[s] += 1
+            next_pending.append(s)
+        logger.warning(
+            "[DEGRADE] 检测到内存不足，并发 %d -> %d，重试: %s",
+            initial_workers, workers, next_pending,
+        )
+        if not next_pending:
+            break
+        pending = next_pending
+
+    ordered = [results.get(s, {"script": s, "source": s.replace("_preprocess.py", ""),
+                               "ok": False, "elapsed": 0.0, "stdout": "", "stderr": "未运行",
+                               "returncode": None, "attempt": 0, "retries": retries.get(s, 0)})
+               for s in scripts]
+    for r in ordered:
+        r["retries"] = retries.get(r["script"], 0)
+        r["workers"] = initial_workers
+    ordered.sort(key=lambda r: r["source"])
+    return ordered
 
 
 # ============= 合并审查 =============
@@ -175,9 +238,11 @@ def review_results(
         if not r["ok"]:
             all_ok = False
         metrics = extract_metrics(r["stdout"])
-        # 记录调度指标
+        # 记录调度指标（进程数/耗时/重试次数）
         log_metrics(r["source"], "dispatch", metrics, extra={
-            "ok": r["ok"], "elapsed": round(r["elapsed"], 1), "status": nc_status
+            "ok": r["ok"], "elapsed": round(r["elapsed"], 1), "status": nc_status,
+            "attempts": r.get("attempt", 1), "retries": r.get("retries", 0),
+            "workers": r.get("workers"),
         })
         metrics_str = ", ".join(f"{k}={v:.3f}" for k, v in sorted(metrics.items())) if metrics else ""
         table_rows.append([
@@ -216,10 +281,18 @@ def review_results(
 def dispatch_parallel(
     config_module,
     mode: Literal["auto", "all"] = "auto",
-    max_workers: int = 4,
+    max_workers: int | None = None,
 ) -> None:
     from utils.logger import setup_logger
+    from utils.pathguard import verify_inputs
     setup_logger()
+
+    # 前置校验：模板/站点/SHP 必须存在，输出目录必须可写
+    verify_inputs(config_module)
+
+    if max_workers is None:
+        max_workers = getattr(config_module, "DISPATCH_MAX_WORKERS", 4)
+    max_workers = max(1, int(max_workers))
 
     logger.info("========== 🔄 并行调度开始 (mode=%s, workers=%d) ==========", mode, max_workers)
 

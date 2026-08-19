@@ -18,6 +18,8 @@ import pandas as pd
 import xarray as xr
 import warnings
 
+from utils.memory import resolve_max_workers
+
 warnings.filterwarnings("ignore")
 logger = logging.getLogger(__name__)
 
@@ -58,7 +60,8 @@ class Config:
     STATION_PATH_257 = os.path.join(BASE_DIR, r"DATA\卢亚静-257气象.xlsx")
     PATH_SHP = os.path.join(BASE_DIR, r"DATA\shp\beijing_cgcs2000.shp")
     TARGET_CRS = "EPSG:4490"
-    MAX_WORKERS = min(4, max(1, os.cpu_count() - 2))
+    # 引用 memory 模块统一计算，禁止在此重复 os.cpu_count()-2
+    MAX_WORKERS = resolve_max_workers()
     RAIN_THRESHOLD = 0.1
 
 

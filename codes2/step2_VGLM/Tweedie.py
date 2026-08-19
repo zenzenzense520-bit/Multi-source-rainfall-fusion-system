@@ -13,6 +13,7 @@ VGLM.py (全局最终版: Tweedie算法 + 多地形因子 + 完整精度报告)
 import os
 import logging
 from utils.shared_functions import get_base_dir, load_station_data, standardize_dims, calculate_accuracy
+from utils.memory import resolve_max_workers
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -51,7 +52,7 @@ class Config:
 
     RAIN_THRESHOLD = 0.1
     TARGET_CRS = "EPSG:4490"
-    MAX_WORKERS = min(4, max(1, os.cpu_count() - 2))
+    MAX_WORKERS = resolve_max_workers()  # 统一并发配置
 
     DATA_SOURCES = {
         "radar": {"filename": "rr_forecast_1h_clipped.nc", "var": "rr_precip"},
