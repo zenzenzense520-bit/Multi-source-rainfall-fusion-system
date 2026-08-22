@@ -55,6 +55,8 @@ def process_single_radar_raw(file_path, template_path, target_crs):
         if rename_src: da = da.rename(rename_src)
 
         da_match = da.rio.reproject_match(tmpl_da, resampling=Resampling.nearest)
+        # 先将 -99999 填充值掩膜为 NaN，再统一 nan_to_num
+        da_match.values[da_match.values == -99999] = np.nan
         val = np.nan_to_num(da_match.values, nan=0.0)
 
         da.close()

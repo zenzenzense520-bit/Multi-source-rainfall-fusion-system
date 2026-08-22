@@ -24,6 +24,8 @@ dependencies = [
     "pyproj>=3.7",
     "python-docx>=1.2.0",
     "filelock>=3.16",
+    "h5netcdf>=1.8.1",
+    "h5py>=3.16.0",
 ]
 
 [project.optional-dependencies]
@@ -41,3 +43,8 @@ target-version = ['py39']
 
 [tool.isort]
 profile = "black"
+
+[dependency-groups]
+dev = [
+    "pytest",
+]

@@ -17,10 +17,10 @@ uv sync
 uv run python codes2/step1_preprocessor/main.py
 
 #    或增量调度（推荐）/ Incremental dispatch (recommended)
-uv run python -m utils.dispatch auto
+uv run python -m codes2.utils.dispatch auto
 
 # 3. 查看状态 / Check status
-uv run python -m utils.dispatch status
+uv run python -m codes2.utils.dispatch status
 
 # 4. VGLM 偏差校正 / Bias correction
 uv run python codes2/step2_VGLM/VGLM.py
@@ -33,8 +33,6 @@ uv run python codes2/step4_BMA/train_combinatorial.py   # 训练权重 / train w
 uv run python codes2/step4_BMA/predict_best.py          # 生成产品 / predict
 
 # 7. XGBoost ML 管线 / ML pipeline
-uv run python codes2/step4_ml/config.py
-uv run python codes2/step4_ml/data_loader.py
 uv run python codes2/step4_ml/train.py
 uv run python codes2/step4_ml/predict.py
 uv run python codes2/step4_ml/evaluate.py
@@ -42,10 +40,10 @@ uv run python codes2/step4_ml/evaluate.py
 # 8. 极值场景 / Extreme scenario
 uv run python codes2/step5_worst_data_calculation/calculate.py
 
-# 输出目录 / Output: processed1/final_product/
-#   precip_bma_final.nc           (BMA 融合)
-#   precip_ml.nc                  (XGBoost 预测)
-#   precip_extreme_scenario_refined.nc (极值)
+# 输出目录 / Output
+#   processed1/final_product/precip_bma_final.nc           (BMA 融合)
+#   processed1/ml_model/precip_ml.nc                       (XGBoost 预测)
+#   processed1/final_product/precip_extreme_scenario_refined.nc (极值)
 ```
 
 ---
@@ -79,8 +77,8 @@ uv run python codes2/step5_worst_data_calculation/calculate.py
 
 | Utility | Command | Description |
 |---------|---------|-------------|
-| 增量调度 | `uv run python -m utils.dispatch auto` | Only process new time steps |
-| 状态查看 | `uv run python -m utils.dispatch status` | Coverage per source |
+| 增量调度 | `uv run python -m codes2.utils.dispatch auto` | Only process new time steps |
+| 状态查看 | `uv run python -m codes2.utils.dispatch status` | Coverage per source |
 | 质量门控 | `append_ds_to_nc_with_gate()` | Auto-check range/NaN/coords/duplicates |
 | 审查报告 | auto-generated | Summary after each full pass |
 
@@ -95,7 +93,7 @@ uv run python codes2/step5_worst_data_calculation/calculate.py
 │   ├── step3_PDF/            # 分位数映射 / quantile mapping
 │   ├── step4_BMA/            # 贝叶斯模型平均 / Bayesian averaging
 │   ├── step4_ml/             # XGBoost 两阶段 / two-stage ML
-│   ├── step5_worst_calculation/ # 极值场景 / extreme scenario
+│   ├── step5_worst_data_calculation/ # 极值场景 / extreme scenario
 │   └── utils/                # 公共工具 / shared utilities
 ├── scripts/                  # 运行脚本 / run scripts (.sh)
 ├── processed1/               # 输出产物 / outputs (git-ignored)

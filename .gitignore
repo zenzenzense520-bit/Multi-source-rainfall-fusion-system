@@ -25,6 +25,7 @@ _*
 *.pdf
 *.aux.xml
 delete
+*.csv
 discuss/
 .obsidian/
 EXP3-modified/
