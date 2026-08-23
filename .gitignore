@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 *.so
+*.dll
 .venv/
 
 # Environment
@@ -22,6 +23,7 @@ logs/
 *.swo
 *~
 _*
+!__init__.py
 *.pdf
 *.aux.xml
 delete

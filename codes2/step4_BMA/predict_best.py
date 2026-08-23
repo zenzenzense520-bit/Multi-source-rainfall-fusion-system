@@ -18,10 +18,15 @@ import pandas as pd
 import xarray as xr
 import geopandas as gpd
 import rioxarray
-from scipy.ndimage import gaussian_filter
 from tqdm import tqdm
 import warnings
 warnings.filterwarnings("ignore")
+
+try:
+    from cpp_core import weighted_fusion_3d, neighborhood_mean_2d
+    _HAS_CPP = True
+except ImportError:
+    _HAS_CPP = False
 class Config:
     BASE_DIR = get_base_dir()
 
@@ -172,44 +177,59 @@ def main():
 
     print("  [Fusion] 开始拼图...")
 
+    # 预提取所有源的 [Time, Y, X] 数组
+    src_arrays = {}
+    for src_name, da in source_ds.items():
+        src_arrays[src_name] = da.sel(time=common_times).values.astype(np.float32)
+
+    # 按唯一 (sources, weights) 组合分组，避免重复 C++ 调用
+    combo_regions = {}
     for dist_id, dist_name in id_to_name.items():
         if dist_name not in best_configs:
             print(f"    [WARN] 未找到配置: {dist_name} (跳过)")
             continue
-
         cfg = best_configs[dist_name]
-        srcs = cfg["sources"]
-        weights = cfg["weights"]
+        combo_key = (tuple(cfg["sources"]), tuple(cfg["weights"]))
+        if combo_key not in combo_regions:
+            combo_regions[combo_key] = []
+        combo_regions[combo_key].append(dist_id)
 
-        # print(f"    -> {dist_name}: {srcs}")
+    for (src_names, w_vals), dist_ids in combo_regions.items():
+        # 提取对应源数组并调用 C++ 融合
+        sources = [src_arrays[s] for s in src_names]
+        weights = list(w_vals)
 
-        # 提取该区掩膜 (2D boolean)
-        region_mask = (mask_id == dist_id)
-        if not np.any(region_mask): continue
+        if _HAS_CPP and all(s.dtype == np.float32 and s.ndim == 3 for s in sources):
+            fused = weighted_fusion_3d(sources, weights, fill=-99999.0)
+        else:
+            # Python 回退: 逐源加权求和
+            fused = np.zeros_like(sources[0])
+            w_sum = np.zeros_like(sources[0])
+            for s, w in zip(sources, weights):
+                valid = np.isfinite(s) & (s != -99999.0)
+                fused += np.where(valid, s * w, 0.0)
+                w_sum += np.where(valid, w, 0.0)
+            fused = np.where(w_sum > 0, fused / w_sum, 0.0)
 
-        # 计算加权平均
-        # region_vals shape: [Time, N_pixels]
-        region_vals = np.zeros((len(common_times), region_mask.sum()), dtype=np.float32)
-
-        for src, w in zip(srcs, weights):
-            da = source_ds[src].sel(time=common_times)
-            # 提取该区的所有像素值 [Time, N_pixels]
-            # Advanced indexing: da.values[:, region_mask]
-            # 注意: da.values 是 [Time, Y, X]
-            vals = da.values[:, region_mask]
-
-            # 填补 NaN
-            vals = np.nan_to_num(vals, 0.0)
-            region_vals += vals * w
-
-        # 填回大数组 (逐时间步赋值，稳健)
-        for t in range(len(common_times)):
-            final_grid[t][region_mask] = region_vals[t]
+        # 将融合结果填入对应行政区
+        for dist_id in dist_ids:
+            region_mask = (mask_id == dist_id)
+            if not np.any(region_mask):
+                continue
+            for t in range(len(common_times)):
+                final_grid[t][region_mask] = fused[t][region_mask]
 
     # 5. 边界平滑 (消除拼缝)
-    print("  [Smooth] 执行边界平滑 (Sigma=0.5)...")
-    for t in tqdm(range(len(common_times)), desc="  平滑"):
-        final_grid[t] = gaussian_filter(final_grid[t], sigma=0.5)
+    print("  [Smooth] 执行边界平滑...")
+    if _HAS_CPP:
+        print("    使用 C++ 内核 (neighborhood_mean_2d, radius=2)")
+        for t in tqdm(range(len(common_times)), desc="  平滑"):
+            final_grid[t] = neighborhood_mean_2d(final_grid[t], radius=2, fill=0.0)
+    else:
+        from scipy.ndimage import gaussian_filter
+        print("    使用 scipy gaussian_filter (sigma=0.5)")
+        for t in tqdm(range(len(common_times)), desc="  平滑"):
+            final_grid[t] = gaussian_filter(final_grid[t], sigma=0.5)
 
     # 6. 保存结果
     print("  [Save] 保存最终 NC...")
