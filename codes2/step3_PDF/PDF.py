@@ -23,6 +23,12 @@ from utils.shared_functions import load_station_data, match_station_to_grid
 from utils.shared_functions import get_base_dir
 from utils.memory import resolve_max_workers
 
+try:
+    from cpp_core import quantile_mapping
+    _HAS_CPP = True
+except ImportError:
+    _HAS_CPP = False
+
 warnings.filterwarnings("ignore")
 
 
@@ -76,6 +82,11 @@ def apply_qm_array(data, qm_params):
     m_sorted = qm_params["m_sorted"]
     o_sorted = qm_params["o_sorted"]
     q = qm_params["q"]
+
+    if _HAS_CPP and data.dtype == np.float32:
+        return quantile_mapping(data, m_sorted, o_sorted, q, Config.RAIN_THRESHOLD)
+
+    # Python 回退
     out = data.copy()
     flat = out.reshape(-1)
     mask_valid = np.isfinite(flat)

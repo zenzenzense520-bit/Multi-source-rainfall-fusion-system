@@ -14,11 +14,17 @@ import numpy as np
 import xarray as xr
 import pandas as pd
 from datetime import datetime
-from scipy.ndimage import median_filter
 from tqdm import tqdm
 import warnings
 
 warnings.filterwarnings("ignore")
+
+try:
+    from cpp_core import neighborhood_median_2d
+    _HAS_CPP = True
+except ImportError:
+    _HAS_CPP = False
+    from scipy.ndimage import median_filter
 
 
 class Config:
@@ -53,7 +59,14 @@ def apply_spatial_filter(da, method="none"):
     vals = np.nan_to_num(vals, 0.0)
 
     if method == "median":
-        vals = median_filter(vals, size=Config.MEDIAN_FILTER_SIZE)
+        if _HAS_CPP:
+            vals = neighborhood_median_2d(
+                da.values.astype(np.float32),
+                size=Config.MEDIAN_FILTER_SIZE,
+                fill=0.0,
+            )
+        else:
+            vals = median_filter(vals, size=Config.MEDIAN_FILTER_SIZE)
 
     return vals
 

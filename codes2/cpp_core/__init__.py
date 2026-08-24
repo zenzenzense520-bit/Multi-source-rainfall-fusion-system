@@ -147,3 +147,83 @@ def info() -> dict:
         "backend": "C++ (fast_core.dll)" if _HAS_CPP else "Python fallback",
         "dll_path": str(_dll_path) if _HAS_CPP else None,
     }
+
+
+def neighborhood_median_2d(
+    grid: np.ndarray, size: int = 3, fill: float = -99999.0,
+) -> np.ndarray:
+    """方窗邻域中值滤波。"""
+    if _HAS_CPP and grid.dtype == np.float32 and grid.ndim == 2:
+        return _median_cpp(grid, size, fill)
+    return _median_py(grid, size, fill)
+
+
+def _median_cpp(grid, size, fill):
+    Y, X = grid.shape
+    out = np.zeros_like(grid, dtype=np.float32)
+    _dll.neighborhood_median_2d(
+        grid.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+        ctypes.c_int(Y), ctypes.c_int(X),
+        ctypes.c_int(size), ctypes.c_double(fill),
+        out.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+    )
+    return out
+
+
+def _median_py(grid, size, fill):
+    from scipy.ndimage import median_filter
+    safe = grid.copy()
+    safe[np.isnan(safe) | (np.abs(safe - fill) < 1e-6)] = 0.0
+    return median_filter(safe, size=size).astype(np.float32)
+
+
+def quantile_mapping(
+    data: np.ndarray,
+    m_sorted: np.ndarray,
+    o_sorted: np.ndarray,
+    q: np.ndarray,
+    rain_threshold: float = 0.1,
+) -> np.ndarray:
+    """批量分位数映射 (QM) 校正。
+
+    对 >= rain_threshold 的有效像素执行:
+        q_x = interp(x, m_sorted, q)
+        y   = interp(q_x, q, o_sorted)
+    """
+    if _HAS_CPP and data.dtype == np.float32:
+        return _qm_cpp(data, m_sorted, o_sorted, q, rain_threshold)
+    return _qm_py(data, m_sorted, o_sorted, q, rain_threshold)
+
+
+def _qm_cpp(data, m_sorted, o_sorted, q, rain_threshold):
+    flat_in = data.ravel().astype(np.float32)
+    flat_out = np.empty_like(flat_in)
+    m_s = np.ascontiguousarray(m_sorted, dtype=np.float32)
+    o_s = np.ascontiguousarray(o_sorted, dtype=np.float32)
+    q_a = np.ascontiguousarray(q, dtype=np.float32)
+    _dll.quantile_mapping(
+        flat_in.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+        ctypes.c_int(len(flat_in)),
+        m_s.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+        ctypes.c_int(len(m_s)),
+        o_s.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+        ctypes.c_int(len(o_s)),
+        q_a.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+        ctypes.c_int(len(q_a)),
+        ctypes.c_double(rain_threshold),
+        flat_out.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+    )
+    return flat_out.reshape(data.shape)
+
+
+def _qm_py(data, m_sorted, o_sorted, q, rain_threshold):
+    out = data.copy()
+    flat = out.ravel()
+    mask_valid = np.isfinite(flat)
+    mask_rain = mask_valid & (flat >= rain_threshold)
+    x = flat[mask_rain]
+    if x.size > 0:
+        q_x = np.interp(x, m_sorted, q, left=0.0, right=1.0)
+        y = np.interp(q_x, q, o_sorted, left=o_sorted[0], right=o_sorted[-1])
+        flat[mask_rain] = y
+    return out
