@@ -49,7 +49,13 @@ XGB_PARAMS = {
     "n_estimators": 400, "learning_rate": 0.05, "max_depth": 6,
     "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42, "n_jobs": -1,
 }
-HOLDOUT_HOURS = 20  # 留出最后 20h 做 pseudo-independent test
+
+
+def compute_holdout_hours(num_hours: int) -> int:
+    """返回最后 1/3 时次作为测试集，模拟时间外推。"""
+    if num_hours <= 0:
+        return 1
+    return max(1, int(np.ceil(num_hours / 3.0)))
 
 
 def load_nc(path, var):
@@ -130,7 +136,7 @@ def fit_predict_xgb(X_tr, y_tr, X_te):
 def main():
     print("=" * 70)
     print("伪独立验证 (Pseudo-Independent Holdout)")
-    print("受限于观测数据时长，留出最后 %dh 做测试集" % HOLDOUT_HOURS)
+    print("按可用观测时次的最后 1/3 作为测试集，模拟时间外推")
     print("=" * 70)
 
     # 1. 加载观测
@@ -157,11 +163,12 @@ def main():
         pd.Timestamp(obs_times_unique[-1])))
 
     # 4. 时间留出：最后 HOLDOUT_HOURS 个时次做 test
-    if len(obs_times_unique) <= HOLDOUT_HOURS:
-        print("[ERROR] 可用观测时次不足 %d" % HOLDOUT_HOURS)
+    holdout_hours = compute_holdout_hours(len(obs_times_unique))
+    if len(obs_times_unique) <= holdout_hours:
+        print("[ERROR] 可用观测时次不足 %d" % holdout_hours)
         return
 
-    split_idx = len(obs_times_unique) - HOLDOUT_HOURS
+    split_idx = len(obs_times_unique) - holdout_hours
     train_times_set = set(obs_times_unique[:split_idx].astype("int64").tolist())
     test_times_set = set(obs_times_unique[split_idx:].astype("int64").tolist())
 
@@ -170,14 +177,18 @@ def main():
         split_idx))
     print("测试期: %s ~ %s (%d 时次)" % (
         pd.Timestamp(obs_times_unique[split_idx]), pd.Timestamp(obs_times_unique[-1]),
-        HOLDOUT_HOURS))
+        holdout_hours))
 
     # 5. 构建样本表
     tab = df_obs[["time", "lon", "lat", "obs"]].copy()
-    tab["hour"] = tab["time"].dt.hour.astype(np.int32)
+    hour = tab["time"].dt.hour.astype(np.int32)
+    tab["hour"] = hour
+    tab["hour_sin"] = np.sin(2.0 * np.pi * hour / 24.0).astype(np.float32)
+    tab["hour_cos"] = np.cos(2.0 * np.pi * hour / 24.0).astype(np.float32)
 
     for name, (d, t, lo, la) in src_data.items():
         tab[name] = extract_at_stations(d, t, lo, la, tab)
+        tab[f"delta_1h_{name}"] = tab[name].values - tab[name].shift(1).values
 
     tab = tab.dropna(subset=list(SOURCES) + ["obs"]).reset_index(drop=True)
 
@@ -195,7 +206,8 @@ def main():
 
     # 6. 评估
     src_cols = list(SOURCES)
-    feat_cols = src_cols + ["lon", "lat", "hour"]
+    trend_cols = [f"delta_1h_{name}" for name in src_cols]
+    feat_cols = src_cols + trend_cols + ["lon", "lat", "hour_sin", "hour_cos"]
     y_tr = tab_train["obs"].values
     y_te = tab_test["obs"].values
     results = []

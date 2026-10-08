@@ -84,6 +84,9 @@ def run_script_and_capture(script_name):
     start = time.time()
     script_path = os.path.join(SCRIPT_DIR, script_name)
 
+    env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
     process = subprocess.Popen(  # 使用 uv run 而非 sys.executable
         ["uv", "run", "python", script_path],
         cwd=SCRIPT_DIR,
@@ -91,7 +94,8 @@ def run_script_and_capture(script_name):
         stderr=subprocess.STDOUT,
         text=True,
         encoding='utf-8',
-        errors='ignore'
+        errors='replace',
+        env=env,
     )
 
     full_output = []

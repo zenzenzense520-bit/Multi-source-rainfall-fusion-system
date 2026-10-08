@@ -52,7 +52,11 @@ def get_existing_times(nc_path: str, time_var: str = "time") -> set[pd.Timestamp
     if not os.path.exists(nc_path):
         return set()
     try:
-        with xr.open_dataset(nc_path) as ds:
+        try:
+            ds_context = xr.open_dataset(nc_path, engine="h5netcdf")
+        except Exception:
+            ds_context = xr.open_dataset(nc_path)
+        with ds_context as ds:
             if time_var in ds.dims or time_var in ds.coords:
                 return set(pd.DatetimeIndex(ds[time_var].values))
             return set()
@@ -102,7 +106,7 @@ def _nc_write_safe(ds: xr.Dataset, filepath: str | Path) -> None:
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(fp), suffix=".nc")
     try:
         with os.fdopen(fd, "wb") as f:
-            ds.to_netcdf(f, engine="netcdf4")
+            ds.to_netcdf(f, engine="h5netcdf")
         os.replace(tmp, fp)
     except BaseException:
         os.unlink(tmp)
@@ -122,10 +126,14 @@ def append_ds_to_nc(
     fp = str(filepath)
     with FileLock(_nc_lock_path(fp)):
         if os.path.exists(fp):
-            ds_old = xr.open_dataset(fp)
+            try:
+                ds_old = xr.open_dataset(fp, engine="h5netcdf").load()
+            except Exception:
+                ds_old = xr.open_dataset(fp).load()
             combined = xr.concat([ds_old, ds], dim=dim)
-            _, idx = np.unique(combined[dim].values, return_index=True)
-            combined = combined.isel({dim: sorted(idx)}).sortby(dim)
+            times = pd.DatetimeIndex(combined[dim].values)
+            keep = ~times.duplicated(keep="last")
+            combined = combined.isel({dim: np.where(keep)[0]}).sortby(dim)
             ds_old.close()
             _nc_write_safe(combined, fp)
         else:

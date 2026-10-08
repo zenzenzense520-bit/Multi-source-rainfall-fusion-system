@@ -10,7 +10,11 @@ predict_best.py (最终拼图版)
 5. 输出最终融合产品。
 """
 import os
+import sys
 from datetime import datetime
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from utils.shared_functions import get_base_dir
 import ast
 import numpy as np
@@ -21,6 +25,17 @@ import rioxarray
 from tqdm import tqdm
 import warnings
 warnings.filterwarnings("ignore")
+
+
+def open_netcdf(path):
+    last_error = None
+    for kwargs in ({}, {"engine": "h5netcdf"}):
+        try:
+            return xr.open_dataset(path, **kwargs)
+        except Exception as exc:
+            last_error = exc
+    raise last_error
+
 
 try:
     from cpp_core import weighted_fusion_3d, neighborhood_mean_2d
@@ -143,7 +158,7 @@ def main():
             print(f"    [ERROR] 致命错误：找不到文件 {path}")
             return
 
-        ds = xr.open_dataset(path)
+        ds = open_netcdf(path)
         # 维度统一
         if "x" in ds.dims: ds = ds.rename({"x": "lon", "y": "lat"})
         var = Config.SOURCES[src]["var"]
@@ -258,7 +273,7 @@ def main():
         "processing_stage": "bma_fusion",
     })
     ds_final.rio.write_crs(Config.TARGET_CRS, inplace=True)
-    ds_final.to_netcdf(Config.PATH_OUTPUT_NC)
+    ds_final.to_netcdf(Config.PATH_OUTPUT_NC, engine="h5netcdf")
 
     print(f"\n[完成] 任务完成！最终融合产品已生成: \n   {Config.PATH_OUTPUT_NC}")
 

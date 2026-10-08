@@ -31,7 +31,10 @@ MAX_WORKERS = config.MAX_WORKERS  # 统一并发配置
 def process_single_dl_raw(task):
     vt, fpath, tmpl_path, crs = task
     try:
-        ds_tmpl = xr.open_dataset(tmpl_path)
+        try:
+            ds_tmpl = xr.open_dataset(tmpl_path, engine="h5netcdf")
+        except Exception:
+            ds_tmpl = xr.open_dataset(tmpl_path)
         tmpl_da = ds_tmpl['template_grid']
         if not tmpl_da.rio.crs: tmpl_da = tmpl_da.rio.write_crs(crs)
         da = rioxarray.open_rasterio(fpath, masked=True).squeeze()
@@ -81,7 +84,10 @@ def main():
     if not hasattr(config, 'DIR_DL'): return
     if not os.path.exists(config.MASTER_TEMPLATE_PATH): return
 
-    ds_tmpl = xr.open_dataset(config.MASTER_TEMPLATE_PATH)
+    try:
+        ds_tmpl = xr.open_dataset(config.MASTER_TEMPLATE_PATH, engine="h5netcdf")
+    except Exception:
+        ds_tmpl = xr.open_dataset(config.MASTER_TEMPLATE_PATH)
     grid_coords, grid_dims = ds_tmpl['template_grid'].coords, ds_tmpl['template_grid'].dims
     ds_tmpl.close()
 

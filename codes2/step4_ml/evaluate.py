@@ -39,11 +39,18 @@ def extract_at_stations_np(data, times, lon_grid, lat_grid, df_stn, label):
     return pred[mask], obs[mask]
 
 
+def _open_nc_fallback(path):
+    try:
+        return xr.open_dataset(path, engine="h5netcdf")
+    except Exception:
+        return xr.open_dataset(path)
+
+
 def extract_nc_at_stations(nc_path, var, df_stn, label):
     """Load NC and extract at stations"""
     if not os.path.exists(nc_path):
         return None, None
-    ds = xr.open_dataset(nc_path)
+    ds = _open_nc_fallback(nc_path)
     da = ds[var]
     data = da.values
     # Ensure data is 3D: (time, lat, lon)
@@ -127,7 +134,7 @@ def main():
     # BMA product
     if os.path.exists(BMA_FILE):
         print("\n[4] BMA product evaluation ...", flush=True)
-        ds = xr.open_dataset(BMA_FILE)
+        ds = _open_nc_fallback(BMA_FILE)
         vars = list(ds.data_vars)
         ds.close()
         target = [v for v in vars if v != "spatial_ref" and ("precip" in v or "rain" in v or "bma" in v.lower())]

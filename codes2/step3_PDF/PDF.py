@@ -32,6 +32,16 @@ except ImportError:
 warnings.filterwarnings("ignore")
 
 
+def open_netcdf(path):
+    last_error = None
+    for kwargs in ({}, {"engine": "h5netcdf"}):
+        try:
+            return xr.open_dataset(path, **kwargs)
+        except Exception as exc:
+            last_error = exc
+    raise last_error
+
+
 class Config:
     BASE_DIR = get_base_dir()
     DIR_INPUT = os.path.join(BASE_DIR, r"processed1\VGLM\corrected_nc")
@@ -121,7 +131,7 @@ def process_single_source(name, info, df_stn):
         if not os.path.exists(in_path):
             return {"name": name, "status": "failed", "msg": "输入文件不存在"}
 
-        ds = xr.open_dataset(in_path)
+        ds = open_netcdf(in_path)
         var_name = info["var"]
         if var_name not in ds:
             candidates = [v for v in ds.data_vars if "spatial_ref" not in v]
@@ -160,7 +170,7 @@ def process_single_source(name, info, df_stn):
             da_final.name = f"{name}_final"
             da_final.attrs["description"] = "VGLM only (PDF skipped: degrades DL/WG/EC)"
 
-        da_final.to_dataset().to_netcdf(out_path)
+        da_final.to_dataset().to_netcdf(out_path, engine="h5netcdf")
 
         return {
             "name": name,

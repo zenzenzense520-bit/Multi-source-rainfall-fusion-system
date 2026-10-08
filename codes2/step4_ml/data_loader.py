@@ -29,13 +29,20 @@ def load_terrain():
     return out, lon, lat
 
 
+def _open_nc_fallback(path):
+    try:
+        return xr.open_dataset(path, engine="h5netcdf")
+    except Exception:
+        return xr.open_dataset(path)
+
+
 def _load_source_np(name):
     """Load a source NC, return (data: T x H x W, times: datetime64 array, H, W)"""
     cfg = DATA_SOURCES[name]
     path = os.path.join(CLIP, cfg["file"])
     if not os.path.exists(path):
         return None
-    ds = xr.open_dataset(path)
+    ds = _open_nc_fallback(path)
     da = ds[cfg["var"]]
     # Ensure 3D: (time, lat, lon) or (time, lon, lat)
     if len(da.dims) != 3:
@@ -99,10 +106,13 @@ def build_dataset(stn_path=None, return_times=False):
 
     # Temporal features
     stn_times_ns = df["time"].values.astype("datetime64[ns]")
-    df["hour"] = df["time"].dt.hour.astype(np.int32)
+    hour = df["time"].dt.hour.astype(np.int32)
+    df["hour"] = hour
+    df["hour_sin"] = np.sin(2.0 * np.pi * hour / 24.0).astype(np.float32)
+    df["hour_cos"] = np.cos(2.0 * np.pi * hour / 24.0).astype(np.float32)
 
     print("[3] Extracting source values ...", flush=True)
-    src_cols, acc_cols = [], []
+    src_cols, acc_cols, trend_cols = [], [], []
     for name in DATA_SOURCES:
         result = _load_source_np(name)
         if result is None:
@@ -119,11 +129,18 @@ def build_dataset(stn_path=None, return_times=False):
         valid = t_idx >= 0
 
         vals = np.full(len(df), np.nan, dtype=np.float32)
+        prev_vals = np.full(len(df), np.nan, dtype=np.float32)
         if valid.any():
             vals[valid] = data[t_idx[valid], stn_row[valid], stn_col[valid]]
+            prev_t = np.clip(t_idx[valid] - 1, 0, len(src_times) - 1)
+            prev_vals[valid] = data[prev_t, stn_row[valid], stn_col[valid]]
         col_name = "src_" + name
         df[col_name] = vals
         src_cols.append(col_name)
+
+        delta_name = f"delta_1h_{name}"
+        df[delta_name] = vals - prev_vals
+        trend_cols.append(delta_name)
 
         for w in ACC_WINDOWS:
             acc = rolling_sum_exclusive(data, w)
@@ -139,7 +156,7 @@ def build_dataset(stn_path=None, return_times=False):
 
     print("[4] Assembling feature matrix ...", flush=True)
     t_cols = [k for k in terrain]
-    feat_cols = src_cols + acc_cols + t_cols + ["lon", "lat", "hour"]
+    feat_cols = src_cols + acc_cols + trend_cols + t_cols + ["lon", "lat", "hour_sin", "hour_cos"]
     X = df[feat_cols].values.astype(np.float32)
     y = df["obs"].values.astype(np.float32)
     times = df["time"].values.astype("datetime64[ns]")
