@@ -22,5 +22,5 @@ jobs:
         run: uv sync --locked --dev
       - name: Syntax check
         run: uv run python -m compileall -q codes2 scripts
-      - name: Run unit tests
-        run: uv run pytest codes2 -v
+      - name: Run unit tests (excluding local DATA/ file check)
+        run: uv run pytest codes2 -k "not test_config_path_exists" -v
