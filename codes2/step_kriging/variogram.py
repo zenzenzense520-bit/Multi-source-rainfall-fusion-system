@@ -5,7 +5,7 @@
 - spherical   : h<=a 时 c0 + (c-c0)*(1.5*h/a - 0.5*(h/a)^3)，h>a 时 c
 - exponential : c0 + (c-c0)*(1 - exp(-3h/a))          （a 为有效变程）
 - gaussian    : c0 + (c-c0)*(1 - exp(-3*(h/a)^2))
-- linear      : c0 + (c-c0)*min(h/a, 1)
+- linear      : c0 + (c-c0)*(h/a)，不设平台（c 为参考距离 a 处的半方差）
 
 所有函数均为纯 numpy/scipy 实现，不依赖外部地统计库。
 """
@@ -49,8 +49,8 @@ class VariogramModel:
             core = 1.0 - np.exp(-3.0 * r)
         elif self.model == "gaussian":
             core = 1.0 - np.exp(-3.0 * r**2)
-        else:  # linear
-            core = np.minimum(r, 1.0)
+        else:  # unbounded linear variogram; unlike a truncated line, valid in 2-D
+            core = r
         values = self.nugget + (self.sill - self.nugget) * core
         return np.where(h > 0.0, values, 0.0)
 

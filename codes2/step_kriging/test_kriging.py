@@ -71,6 +71,12 @@ class TestVariogram:
         model = VariogramModel("spherical", nugget=0.0, sill=2.0, range_=30.0)
         assert model.gamma(np.array([30.0, 60.0])).tolist() == pytest.approx([2.0, 2.0])
 
+    def test_linear_variogram_is_unbounded(self):
+        model = VariogramModel("linear", nugget=0.5, sill=2.0, range_=30.0)
+        assert model.gamma(np.array([0.0, 30.0, 60.0])).tolist() == pytest.approx(
+            [0.0, 2.0, 3.5]
+        )
+
     def test_monotonic_increase(self):
         h = np.linspace(0.0, 100.0, 50)
         for name in ("spherical", "exponential", "gaussian", "linear"):
