@@ -40,10 +40,16 @@ uv run python codes2/step4_ml/evaluate.py
 # 8. 极值场景 / Extreme scenario
 uv run python codes2/step5_worst_data_calculation/calculate.py
 
+# 9. 克里金插值（站点观测 → 1km 网格，可选留一验证）/ Ordinary kriging
+uv run python -m codes2.step_kriging.main --validate
+
 # 输出目录 / Output
 #   processed1/final_product/precip_bma_final.nc           (BMA 融合)
 #   processed1/ml_model/precip_ml.nc                       (XGBoost 预测)
 #   processed1/final_product/precip_extreme_scenario_refined.nc (极值)
+#   processed1/kriging/precip_kriging.nc                   (普通克里金降水场 + 方差)
+#   processed1/kriging/variogram_params.csv                (逐时次变异函数参数)
+#   processed1/kriging/loo_validation.csv                  (留一交叉验证，--validate 时生成)
 ```
 
 ---
@@ -53,7 +59,21 @@ uv run python codes2/step5_worst_data_calculation/calculate.py
 - **传统统计路径 / Statistical path**：VGLM（MLP 偏差校正）→ PDF（分位数映射）→ BMA（贝叶斯模型平均，NNLS 求解）
 - **机器学习路径 / ML path**：XGBoost 两阶段（分类器 + 回归器），24 维特征（4 源 + 3 时序窗口 acc_3/6/12h × 4 源 + 5 地形 + lon/lat/hour）
 - **对比实验 / Contrast**：`uv run python codes2/utils/contrast_experiment.py --cv {random|time|group}` — 统一输入/窗口/协议下评估单源/算术平均/BMA/XGBoost，输出 `processed1/contrast_cv_<cv>.csv`
+- **克里金插值 / Ordinary kriging**：`codes2/step_kriging/` — 逐时次用 549 站观测拟合各向同性半变异函数（spherical / exponential / gaussian / linear 加权最小二乘自动选优），求解普通克里金权重并输出 1 km 降水场与预测方差；`--validate` 执行留一交叉验证（RMSE / Bias / Corr / MAE）
 - **极值场景 / Extreme scenario**：保留原始来源追踪，无高斯平滑。Original source tracking preserved, no Gaussian smoothing.
+
+### 克里金插值模块 / Kriging module
+
+```bash
+uv run python -m codes2.step_kriging.main              # 全量增量插值（已有时次自动跳过）
+uv run python -m codes2.step_kriging.main --times 2    # 仅试跑前 2 个时次
+uv run python -m codes2.step_kriging.main --validate   # 追加留一交叉验证（全部非恒定场时次）
+```
+
+- 半变异函数：spherical / exponential / gaussian / linear，按加权残差平方和自动选优，`--model` 可固定模型；块金/基台比约束在 [1%, 99%]，避免零块金高斯模型导致克里金矩阵病态。
+- 求解：站点数 ≤ 600 时使用全局克里金矩阵一次分解；更大样本自动切换为最近 16 站（`--neighbors`）局部克里金。留一验证对全局模式用增广矩阵求逆一次算出全部留一预测（与逐点重解等价，快 ~150 倍）。
+- 输出：`processed1/kriging/precip_kriging.nc`（`precip_kriging` 降水场 + `precip_kriging_var` 预测方差）、`variogram_params.csv`（逐时次变异函数参数，支持断点续跑合并）、`loo_validation.csv`（留一验证 RMSE / Bias / Corr / MAE）。
+- 运行脚本：`bash scripts/run_kriging.sh [--validate]`。
 
 ---
 
@@ -94,6 +114,7 @@ uv run python codes2/step5_worst_data_calculation/calculate.py
 │   ├── step4_BMA/            # 贝叶斯模型平均 / Bayesian averaging
 │   ├── step4_ml/             # XGBoost 两阶段 / two-stage ML
 │   ├── step5_worst_data_calculation/ # 极值场景 / extreme scenario
+│   ├── step_kriging/         # 普通克里金站点插值 / ordinary kriging
 │   └── utils/                # 公共工具 / shared utilities
 ├── scripts/                  # 运行脚本 / run scripts (.sh)
 ├── processed1/               # 输出产物 / outputs (git-ignored)
