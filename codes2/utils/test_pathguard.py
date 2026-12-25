@@ -96,12 +96,17 @@ class TestRequirePaths:
 
 
 def test_build_prediction_matrix_layout():
+    """修改说明：同步 build_prediction_matrix 新增的 trend_fields 与周期 hour_sin/hour_cos 特征列布局断言。"""
     src_fields = [
         np.array([1.0, 2.0], dtype=np.float32),
         np.array([3.0, 4.0], dtype=np.float32),
     ]
     acc_fields = [
         np.array([0.5, 1.5], dtype=np.float32),
+    ]
+    trend_fields = [
+        np.array([0.2, -0.2], dtype=np.float32),
+        np.array([0.4, -0.4], dtype=np.float32),
     ]
     static_feat = np.array(
         [
@@ -111,13 +116,18 @@ def test_build_prediction_matrix_layout():
         dtype=np.float32,
     )
 
-    matrix = build_prediction_matrix(src_fields, acc_fields, static_feat, 7, 2)
+    matrix = build_prediction_matrix(src_fields, acc_fields, trend_fields, static_feat, 6, 2)
 
-    assert matrix.shape == (2, 2 + 1 + 3 + 1)
-    assert np.allclose(matrix[:, -1], 7.0)
+    assert matrix.shape == (2, 2 + 1 + 2 + 3 + 2)
     assert np.allclose(matrix[:, 0], [1.0, 2.0])
     assert np.allclose(matrix[:, 1], [3.0, 4.0])
     assert np.allclose(matrix[:, 2], [0.5, 1.5])
+    assert np.allclose(matrix[:, 3], [0.2, -0.2])
+    assert np.allclose(matrix[:, 4], [0.4, -0.4])
+    assert np.allclose(matrix[:, 5:8], static_feat)
+    # hour=6 -> sin(pi/2)=1, cos(pi/2)=0
+    assert np.allclose(matrix[:, -2], 1.0, atol=1e-6)
+    assert np.allclose(matrix[:, -1], 0.0, atol=1e-6)
 
 
 if __name__ == "__main__":

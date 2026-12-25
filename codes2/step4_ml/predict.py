@@ -5,7 +5,6 @@ from datetime import datetime
 from scipy.spatial import cKDTree
 from xgboost import XGBClassifier, XGBRegressor
 from config import *
-from utils.shared_functions import rolling_sum_exclusive
 warnings.filterwarnings("ignore")
 
 # ------------------------------------------------------------------
@@ -133,13 +132,18 @@ def build_prediction_matrix(src_fields, acc_fields, trend_fields, static_feat, h
 
 
 def prepare_timestep_fields(sources, source_cumsum, reference_time):
-    """Prepare source, windowed, and 1h-trend features for a single reference timestamp."""
+    """Prepare source, windowed, and 1h-trend features for a single reference timestamp.
+
+    修改说明：累计窗口严格对齐训练端 rolling_sum_exclusive 语义（仅累加 time_index 之前
+    的 window 个历史时次，不含当前时次），修复推理端比训练端错位 1 小时的数据泄露问题。
+    """
     src_fields = []
     acc_fields = []
     trend_fields = []
+    ref_ns = int(np.asarray(reference_time, dtype="datetime64[ns]").astype("int64"))
     for name, (data, source_times) in sources.items():
-        source_time_ns = source_times.astype("int64")
-        time_index = int(np.argmin(np.abs(source_time_ns - int(reference_time))))
+        source_time_ns = source_times.astype("datetime64[ns]").astype("int64")
+        time_index = int(np.argmin(np.abs(source_time_ns - ref_ns)))
         src_fields.append(data[time_index].ravel().astype(np.float32, copy=False))
 
         prev_index = max(0, time_index - 1)
@@ -147,17 +151,29 @@ def prepare_timestep_fields(sources, source_cumsum, reference_time):
 
         cumulative = source_cumsum[name]
         for window in ACC_WINDOWS:
-            if time_index < window:
-                acc_fields.append(cumulative[time_index].ravel().astype(np.float32, copy=False))
+            if window <= 0 or time_index == 0:
+                acc_fields.append(np.zeros(data[time_index].size, dtype=np.float32))
+            elif time_index <= window:
+                acc_fields.append(cumulative[time_index - 1].ravel().astype(np.float32, copy=False))
             else:
                 acc_fields.append(
-                    (cumulative[time_index] - cumulative[time_index - window]).ravel().astype(np.float32, copy=False)
+                    (cumulative[time_index - 1] - cumulative[time_index - 1 - window]).ravel().astype(np.float32, copy=False)
                 )
     return src_fields, acc_fields, trend_fields
 
 
-def infer_timestep(clf, reg, static_feat, src_fields, acc_fields, trend_fields, hour, n_cells):
-    """Run one timestep: returns (intensity_field, prob_field)"""
+def infer_timestep(clf, reg, static_feat, src_fields, acc_fields, trend_fields, hour, n_cells, grid_shape=None):
+    """Run one timestep: returns (intensity_field, prob_field).
+
+    修改说明：新增显式 grid_shape 参数以消除对模块全局 H/W 的隐式依赖（仍向下兼容旧调用）。
+    """
+    if grid_shape is None:
+        if "H" not in globals() or "W" not in globals():
+            raise ValueError("grid_shape 未传入且模块全局 H/W 未初始化")
+        height, width = H, W
+    else:
+        height, width = grid_shape
+
     full_X = build_prediction_matrix(src_fields, acc_fields, trend_fields, static_feat, hour, n_cells)
 
     # Classifier
@@ -172,7 +188,7 @@ def infer_timestep(clf, reg, static_feat, src_fields, acc_fields, trend_fields, 
         pred = np.clip(pred, 0, None)
         intensity[mask] = pred
 
-    return intensity.reshape(H, W), prob.reshape(H, W)
+    return intensity.reshape(height, width), prob.reshape(height, width)
 
 # ------------------------------------------------------------------
 # 6. Main
@@ -211,7 +227,10 @@ def main():
         month, hour = t_dt.month, t_dt.hour
 
         src_fields, acc_fields, trend_fields = prepare_timestep_fields(sources, source_cumsum, t_ns)
-        I, P = infer_timestep(clf, reg, static_feat, src_fields, acc_fields, trend_fields, hour, n_cells)
+        I, P = infer_timestep(
+            clf, reg, static_feat, src_fields, acc_fields, trend_fields,
+            hour, n_cells, grid_shape=(H, W),
+        )
         intensity_out[ti] = I
         prob_out[ti] = P
 
