@@ -19,6 +19,33 @@ CY_VAR_SRC = "precip"
 CY_VAR_1H_OUT = "precip_1h"; CY_VAR_2H_OUT = "precip_2h"
 MAX_WORKERS = config.MAX_WORKERS  # 统一并发配置
 
+
+def parse_caiyun_issue_and_valid(path: str):
+    """返回 (issue_time_bjt, valid_time_bjt)；用于按 validTime 去重，保留每小时最新起报。"""
+    name = os.path.basename(path)
+    matches = re.findall(r"(\d{12})", name)
+    if len(matches) < 2:
+        return None, None
+    issue_t = pd.to_datetime(matches[0], format="%Y%m%d%H%M")
+    valid_t = pd.to_datetime(matches[-1], format="%Y%m%d%H%M")
+    return issue_t - pd.Timedelta(hours=8), valid_t - pd.Timedelta(hours=8)
+
+
+def select_unique_caiyun_hourly_tasks(paths):
+    """按 validTime 去重：每个有效小时只保留最新 issueTime 的预测。"""
+    latest_by_valid: dict[pd.Timestamp, tuple[pd.Timestamp, str]] = {}
+    for path in paths:
+        issue_t_bjt, valid_t_bjt = parse_caiyun_issue_and_valid(path)
+        if issue_t_bjt is None or valid_t_bjt is None:
+            continue
+        if valid_t_bjt.minute != 0:
+            continue
+        current = latest_by_valid.get(valid_t_bjt)
+        if current is None or issue_t_bjt > current[0]:
+            latest_by_valid[valid_t_bjt] = (issue_t_bjt, path)
+    return [item[1] for _, item in sorted(latest_by_valid.items())]
+
+
 def process_single_caiyun(args):
     fpath, src_var, lead_hours, tmpl_path, target_crs = args
     try:
@@ -27,7 +54,10 @@ def process_single_caiyun(args):
         t_valid_bjt = pd.to_datetime(m[-1], format="%Y%m%d%H%M")
         valid_time = t_valid_bjt - pd.Timedelta(hours=8)
         if lead_hours == 0 or valid_time.minute != 0: return None
-        ds = xr.open_dataset(fpath)
+        try:
+            ds = xr.open_dataset(fpath, engine="h5netcdf")
+        except Exception:
+            ds = xr.open_dataset(fpath)
         if src_var not in ds.data_vars: ds.close(); return None
         da = ds[src_var]
         rename_dict = {};
@@ -38,7 +68,11 @@ def process_single_caiyun(args):
             if dim not in ("lat", "lon"): da = da.isel({dim: 0}, drop=True)
         if not ({"lat", "lon"} <= set(da.dims)): ds.close(); return None
         if da.rio.crs is None: da = da.rio.write_crs("EPSG:4326")
-        ds_tmpl = xr.open_dataset(tmpl_path); tmpl_da = ds_tmpl['template_grid']
+        try:
+            ds_tmpl = xr.open_dataset(tmpl_path, engine="h5netcdf")
+        except Exception:
+            ds_tmpl = xr.open_dataset(tmpl_path)
+        tmpl_da = ds_tmpl['template_grid']
         if not tmpl_da.rio.crs: tmpl_da = tmpl_da.rio.write_crs(target_crs)
         da = da.rename({"lon": "x", "lat": "y"})
         tmpl_xy = tmpl_da.rename({"lon": "x", "lat": "y"}) if "lon" in tmpl_da.dims else tmpl_da
@@ -46,7 +80,9 @@ def process_single_caiyun(args):
         da_match = da_match.rename({"x": "lon", "y": "lat"}).expand_dims(time=[valid_time])
         da_match = da_match.load(); ds.close(); ds_tmpl.close()
         return da_match
-    except: return None
+    except Exception as exc:
+        print(f"[WARN] 彩云任务失败: {os.path.basename(fpath)}: {exc}", flush=True)
+        return None
 
 def find_forecast_nc_files(search_root: str):
     root = Path(search_root); print(f"[SCAN] 彩云目录: {root}")
@@ -60,12 +96,11 @@ def find_forecast_nc_files(search_root: str):
 def process_caiyun_parallel(nc_files, src_var, lead_hours, out_var, out_path):
     if not os.path.exists(config.MASTER_TEMPLATE_PATH): return None
     print(f"\n[Turbo] 处理 {src_var} (Lead={lead_hours}h)...")
+    unique_files = select_unique_caiyun_hourly_tasks(nc_files)
     file_times = []
-    for f in nc_files:
-        m = re.findall(r"(\d{12})", os.path.basename(f))
-        if m:
-            t_valid_bjt = pd.to_datetime(m[-1], format="%Y%m%d%H%M")
-            vt = t_valid_bjt - pd.Timedelta(hours=8)
+    for f in unique_files:
+        _, vt = parse_caiyun_issue_and_valid(f)
+        if vt is not None:
             file_times.append((vt, f))
     file_times = filter_new_tasks(file_times, out_path)  # 增量：只保留新时次
     if not file_times:

@@ -24,6 +24,18 @@ from utils.shared_functions import load_station_data, get_common_times
 from utils.shared_functions import get_base_dir
 from utils.memory import resolve_max_workers
 warnings.filterwarnings("ignore")
+
+
+def open_netcdf(path):
+    last_error = None
+    for kwargs in ({}, {"engine": "h5netcdf"}):
+        try:
+            return xr.open_dataset(path, **kwargs)
+        except Exception as exc:
+            last_error = exc
+    raise last_error
+
+
 class Config:
     BASE_DIR = get_base_dir()
     DIR_INPUT = os.path.join(BASE_DIR, r"processed1\PDF\final_nc")
@@ -76,7 +88,7 @@ def map_stations_to_districts(df_stn, shp_path):
 def extract_single_source_sparse(name, cfg, common_times, req_time_idx, req_lons, req_lats):
     try:
         path = os.path.join(Config.DIR_INPUT, cfg["file"])
-        with xr.open_dataset(path) as ds:
+        with open_netcdf(path) as ds:
             if "x" in ds.dims: ds = ds.rename({"x": "lon", "y": "lat"})
             ds_sub = ds.sel(time=common_times)
             var_name = cfg["var"]
@@ -109,7 +121,7 @@ def build_mega_table_fast(df_stn, sources_cfg):
         if not os.path.exists(path):
             print(f"    ⚠️ 跳过 {name}: 文件不存在 {path}")
             continue
-        with xr.open_dataset(path) as ds:
+        with open_netcdf(path) as ds:
             ts = ds.time.values
             common_times = ts if common_times is None else np.intersect1d(common_times, ts)
     if common_times is None or len(common_times) == 0: return None, []

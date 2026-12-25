@@ -135,8 +135,8 @@ def _set_attrs(ds: xr.Dataset, stage: str = "preprocessor") -> None:
     for v in ds.data_vars:
         ds[v].attrs.setdefault("units", "mm/h")
         ds[v].attrs.setdefault("long_name", "precipitation")
-        if "grid_mapping" not in ds[v].attrs:
-            ds[v].attrs["grid_mapping"] = "crs"
+        if "grid_mapping" in ds[v].attrs:
+            del ds[v].attrs["grid_mapping"]
 
 
 def append_ds_to_nc_with_gate(

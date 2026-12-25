@@ -36,26 +36,21 @@ MAX_WORKERS = config.MAX_WORKERS  # 统一并发配置
 def process_single_ruisi_safe(task):
     vt, fpath, template_path, target_crs = task
     try:
-        ds_tmpl = xr.open_dataset(template_path)
+        try:
+            ds_tmpl = xr.open_dataset(template_path, engine="h5netcdf")
+        except Exception:
+            ds_tmpl = xr.open_dataset(template_path)
         tmpl_da = ds_tmpl['template_grid']
+        tmpl_da = tmpl_da.rio.set_spatial_dims(x_dim="lon", y_dim="lat")
         if not tmpl_da.rio.crs: tmpl_da = tmpl_da.rio.write_crs(target_crs)
 
         da = rioxarray.open_rasterio(fpath, masked=True)
         if "band" in da.dims: da = da.squeeze("band", drop=True)
         if da.rio.crs is None: da = da.rio.write_crs(target_crs)
 
-        rename_src = {}
-        if "lon" in da.dims: rename_src["lon"] = "y"
-        if "lat" in da.dims: rename_src["lat"] = "x"
-        if rename_src: da = da.rename(rename_src)
-
-        tmpl_xy = tmpl_da.rename({"lon": "y", "lat": "x"}) if "lon" in tmpl_da.dims else tmpl_da
-        da_match = da.rio.reproject_match(tmpl_xy, resampling=Resampling.bilinear)
-
-        rename_back = {}
-        if "x" in da_match.dims: rename_back["x"] = "lat"
-        if "y" in da_match.dims: rename_back["y"] = "lon"
-        if rename_back: da_match = da_match.rename(rename_back)
+        da_match = da.rio.reproject_match(tmpl_da, resampling=Resampling.bilinear)
+        da_match = da_match.rename({"x": "lon", "y": "lat"})
+        da_match = da_match.rio.set_spatial_dims(x_dim="lon", y_dim="lat")
 
         da_match = da_match.assign_coords(time=vt).expand_dims("time")
         da_match.name = VAR_NAME
@@ -108,6 +103,7 @@ def main():
 
     print("\n[MERGE] 合并数据...")
     ds_merged = xr.concat(result_das, dim="time").sortby("time").to_dataset()
+    ds_merged = ds_merged.rio.set_spatial_dims(x_dim="lon", y_dim="lat")
     ds_merged = ds_merged.rio.write_crs(config.TARGET_CRS)
     gdf = gpd.read_file(config.SHP_PATH).to_crs(config.TARGET_CRS)
     ds_clip = ds_merged.rio.clip(gdf.geometry, gdf.crs, drop=True)

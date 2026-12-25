@@ -1,9 +1,31 @@
 ---
 name: precip-pipeline
 description: Run the full precipitation pre-processing pipeline. Use when the user says 处理新数据/跑预处理/更新预报/跑管线/调度一下，or when DATA/ has new files.
+mode: pipeline
+scenario: engineering
+trigger: auto
+tags: [precipitation, pipeline, dispatch, quality-gate, nc]
 ---
 
 # 降水数据预处理管线：增量感知编排引擎
+
+## 铁律 / Hard Constraints
+
+- 必须先检查真实输入文件是否存在，不能在缺失数据时伪装为成功。
+- 处理前优先判断输出 NC 是否已存在；已有时次应增量跳过，不做无条件全量重写。
+- 任何失败都必须保留到日志，禁止静默吞掉异常或仅输出“已完成”。
+- 运行脚本必须优先使用 `scripts/` 下的 `.sh` 包装器；直接调用 `python`/`uv run` 只在脚本不可用时作为兜底。
+- 质量门控失败时必须输出明确原因，并让失败源独立可追踪。
+- 仅对用户已明确要求的全量重建，才允许跳过增量判断；默认保持增量安全模式。
+- 所有处理结果都应记录到 `logs/`，便于人工审查和回放。
+
+## 处理哲学 / Decision Model
+
+1. 先确认真实输入：检查 `DATA/` 中是否真的有新文件，而不是直接假设已有新数据。
+2. 先判断是否增量可跳过：如果目标时次已存在，优先跳过，避免重复产物污染。
+3. 先做隔离执行：每个数据源独立处理，失败只影响该源，不让单点错误拖垮整条管线。
+4. 处理后做质量审查：检查值域、NaN、时间递增和网格一致性，再决定是否进入下一阶段。
+5. 只有在用户明确要求“全量重建”时，才启用非增量模式。
 
 ## 生态位
 
@@ -17,6 +39,12 @@ description: Run the full precipitation pre-processing pipeline. Use when the us
 | 审查 | 无 | 完成后输出多源审查报告 |
 
 ## 触发条件
+
+### 可用触发语
+- "处理新数据" / "新预报数据来了" / "DATA/ 目录有更新"
+- "跑一下预处理" / "把管线跑一遍" / "调度一下"
+- "更新源数据" / "处理雷达/EC/DL/WG"
+- "有没有新的时候次需要处理" / "只处理新增时次"
 
 ### ✅ 激活
 - "处理新数据" / "新预报数据来了" / "DATA/ 目录有更新"

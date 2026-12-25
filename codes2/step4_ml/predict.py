@@ -1,11 +1,10 @@
 """Full-grid inference with trained two-stage XGBoost models"""
 
-import os, json, warnings, numpy as np, pandas as pd, xarray as xr, rioxarray
+import os, json, warnings, tempfile, numpy as np, pandas as pd, xarray as xr, rioxarray
 from datetime import datetime
 from scipy.spatial import cKDTree
 from xgboost import XGBClassifier, XGBRegressor
 from config import *
-from utils.shared_functions import rolling_sum_exclusive
 warnings.filterwarnings("ignore")
 
 # ------------------------------------------------------------------
@@ -49,9 +48,22 @@ def load_static_features():
     static = np.column_stack(feat_list).astype(np.float32)
     return static, lon, lat, (len(lat), len(lon))
 
+
+def _cyclic_hour_features(hour: int | np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """将小时编码为周期特征，避免 23 与 0 之间被当作相隔 23h。"""
+    h = np.asarray(hour, dtype=np.float32)
+    return np.sin(2.0 * np.pi * h / 24.0), np.cos(2.0 * np.pi * h / 24.0)
+
 # ------------------------------------------------------------------
 # 3. Load source NCs -> numpy arrays with time axes
 # ------------------------------------------------------------------
+
+def _open_nc_fallback(path):
+    try:
+        return xr.open_dataset(path, engine="h5netcdf")
+    except Exception:
+        return xr.open_dataset(path)
+
 
 def load_sources():
     """Return dict: name -> (data: TxHxW, times: datetime64)"""
@@ -60,7 +72,7 @@ def load_sources():
         path = os.path.join(CLIP, cfg["file"])
         if not os.path.exists(path):
             continue
-        ds = xr.open_dataset(path)
+        ds = _open_nc_fallback(path)
         da = ds[cfg["var"]]
         data = da.values  # (time, lat, lon) or (time, lon, lat)
         times = da.time.values.astype("datetime64[ns]")
@@ -84,17 +96,85 @@ def build_ref_timeline(sources):
     return radar[1]
 
 # ------------------------------------------------------------------
-# 5. Inference per timestep
+# 5. Prediction matrix construction
 # ------------------------------------------------------------------
 
-def infer_timestep(clf, reg, static_feat, src_fields, acc_fields, hour, n_cells):
-    """Run one timestep: returns (intensity_field, prob_field)"""
-    src_mat = np.column_stack(src_fields)
-    acc_mat = np.column_stack(acc_fields) if acc_fields else np.empty((n_cells, 0))
+def build_prediction_matrix(src_fields, acc_fields, trend_fields, static_feat, hour, n_cells):
+    """Build the model input matrix for one timestep.
 
-    hour_col = np.full((n_cells, 1), hour, dtype=np.float32)
+    Layout:
+    [source values] + [accumulated windows] + [1h trend deltas] + [static features] + [hour_sin, hour_cos]
+    """
+    n_src = len(src_fields)
+    n_acc = len(acc_fields) if acc_fields else 0
+    n_trend = len(trend_fields) if trend_fields else 0
+    n_static = static_feat.shape[1]
+    hour_sin, hour_cos = _cyclic_hour_features(hour)
+    feature_count = n_src + n_acc + n_trend + n_static + 2
+    full_X = np.empty((n_cells, feature_count), dtype=np.float32)
 
-    full_X = np.concatenate([src_mat, acc_mat, static_feat, hour_col], axis=1)
+    for col_idx, field in enumerate(src_fields):
+        full_X[:, col_idx] = field
+
+    offset = n_src
+    for col_idx, field in enumerate(acc_fields or []):
+        full_X[:, offset + col_idx] = field
+
+    offset += n_acc
+    for col_idx, field in enumerate(trend_fields or []):
+        full_X[:, offset + col_idx] = field
+
+    offset += n_trend
+    full_X[:, offset:offset + n_static] = static_feat
+    full_X[:, -2] = hour_sin
+    full_X[:, -1] = hour_cos
+    return full_X
+
+
+def prepare_timestep_fields(sources, source_cumsum, reference_time):
+    """Prepare source, windowed, and 1h-trend features for a single reference timestamp.
+
+    修改说明：累计窗口严格对齐训练端 rolling_sum_exclusive 语义（仅累加 time_index 之前
+    的 window 个历史时次，不含当前时次），修复推理端比训练端错位 1 小时的数据泄露问题。
+    """
+    src_fields = []
+    acc_fields = []
+    trend_fields = []
+    ref_ns = int(np.asarray(reference_time, dtype="datetime64[ns]").astype("int64"))
+    for name, (data, source_times) in sources.items():
+        source_time_ns = source_times.astype("datetime64[ns]").astype("int64")
+        time_index = int(np.argmin(np.abs(source_time_ns - ref_ns)))
+        src_fields.append(data[time_index].ravel().astype(np.float32, copy=False))
+
+        prev_index = max(0, time_index - 1)
+        trend_fields.append((data[time_index] - data[prev_index]).ravel().astype(np.float32, copy=False))
+
+        cumulative = source_cumsum[name]
+        for window in ACC_WINDOWS:
+            if window <= 0 or time_index == 0:
+                acc_fields.append(np.zeros(data[time_index].size, dtype=np.float32))
+            elif time_index <= window:
+                acc_fields.append(cumulative[time_index - 1].ravel().astype(np.float32, copy=False))
+            else:
+                acc_fields.append(
+                    (cumulative[time_index - 1] - cumulative[time_index - 1 - window]).ravel().astype(np.float32, copy=False)
+                )
+    return src_fields, acc_fields, trend_fields
+
+
+def infer_timestep(clf, reg, static_feat, src_fields, acc_fields, trend_fields, hour, n_cells, grid_shape=None):
+    """Run one timestep: returns (intensity_field, prob_field).
+
+    修改说明：新增显式 grid_shape 参数以消除对模块全局 H/W 的隐式依赖（仍向下兼容旧调用）。
+    """
+    if grid_shape is None:
+        if "H" not in globals() or "W" not in globals():
+            raise ValueError("grid_shape 未传入且模块全局 H/W 未初始化")
+        height, width = H, W
+    else:
+        height, width = grid_shape
+
+    full_X = build_prediction_matrix(src_fields, acc_fields, trend_fields, static_feat, hour, n_cells)
 
     # Classifier
     prob = clf.predict_proba(full_X)[:, 1]  # (N_cells,)
@@ -108,7 +188,7 @@ def infer_timestep(clf, reg, static_feat, src_fields, acc_fields, hour, n_cells)
         pred = np.clip(pred, 0, None)
         intensity[mask] = pred
 
-    return intensity.reshape(H, W), prob.reshape(H, W)
+    return intensity.reshape(height, width), prob.reshape(height, width)
 
 # ------------------------------------------------------------------
 # 6. Main
@@ -142,27 +222,15 @@ def main():
     prob_out = np.zeros((n_t, H, W), dtype=np.float32)
 
     print("[4] Grid inference ...", flush=True)
-    for ti in range(n_t):
-        t_ns = ref_times[ti]
+    for ti, t_ns in enumerate(ref_times):
         t_dt = pd.Timestamp(t_ns)
         month, hour = t_dt.month, t_dt.hour
 
-        src_fields, acc_fields = [], []
-        src_names = list(sources.keys())
-        for name in src_names:
-            data, src_times = sources[name]
-            idx = np.argmin(np.abs(src_times.astype("int64") - int(t_ns)))
-            src_fields.append(data[idx].ravel())
-
-            cum = source_cumsum[name]
-            for w in ACC_WINDOWS:
-                if idx < w:
-                    acc_vals = cum[idx].ravel()
-                else:
-                    acc_vals = (cum[idx] - cum[idx - w]).ravel()
-                acc_fields.append(acc_vals)
-
-        I, P = infer_timestep(clf, reg, static_feat, src_fields, acc_fields, hour, n_cells)
+        src_fields, acc_fields, trend_fields = prepare_timestep_fields(sources, source_cumsum, t_ns)
+        I, P = infer_timestep(
+            clf, reg, static_feat, src_fields, acc_fields, trend_fields,
+            hour, n_cells, grid_shape=(H, W),
+        )
         intensity_out[ti] = I
         prob_out[ti] = P
 
@@ -191,7 +259,16 @@ def main():
         "processing_stage": "ml_predict",
     })
     ds_out.rio.write_crs(TARGET_CRS, inplace=True)
-    ds_out.to_netcdf(os.path.join(OUT_DIR, "precip_ml.nc"))
+    out_path = os.path.join(OUT_DIR, "precip_ml.nc")
+    fd, tmp_path = tempfile.mkstemp(dir=OUT_DIR, suffix=".nc")
+    os.close(fd)
+    try:
+        ds_out.to_netcdf(tmp_path, engine="h5netcdf")
+        os.replace(tmp_path, out_path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
     print("     precip_ml.nc saved (%d steps)" % n_t, flush=True)
 
     # Save feature names used

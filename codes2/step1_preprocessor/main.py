@@ -11,6 +11,8 @@ from utils.logger import setup_logger, get_log_file  # 日志输出到 logs/
 import config
 from utils.pathguard import verify_inputs
 
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
 # 定义脚本执行顺序
 SCRIPTS = [
     "00_make_template.py",  # 1. 基准
@@ -80,14 +82,20 @@ def parse_multiple_metrics(output_text):
 def run_script_and_capture(script_name):
     print(f"\n{'=' * 20} Running: {script_name} {'=' * 20}")
     start = time.time()
+    script_path = os.path.join(SCRIPT_DIR, script_name)
 
+    env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
     process = subprocess.Popen(  # 使用 uv run 而非 sys.executable
-        ["uv", "run", "python", script_name],
+        ["uv", "run", "python", script_path],
+        cwd=SCRIPT_DIR,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
         encoding='utf-8',
-        errors='ignore'
+        errors='replace',
+        env=env,
     )
 
     full_output = []
@@ -143,7 +151,14 @@ if __name__ == "__main__":
 
     for script in SCRIPTS:
         if "make_template" in script:
-            subprocess.run(["uv", "run", "python", script])  # 使用 uv run
+            template_path = os.path.join(SCRIPT_DIR, script)
+            result = subprocess.run(
+                ["uv", "run", "python", template_path],
+                cwd=SCRIPT_DIR,
+            )
+            if result.returncode != 0:
+                print(f"❌ {script} 失败 (Code: {result.returncode})")
+                raise RuntimeError(f"模板生成失败: {script}")
             continue
 
         success, metrics_list = run_script_and_capture(script)

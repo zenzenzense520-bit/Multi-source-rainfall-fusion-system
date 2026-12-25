@@ -22,9 +22,9 @@ SOURCES: list[SourceInfo] = [
     {"name": "radar",  "dir_key": "DIR_RADAR",  "file_pattern": "*RR_FOR_BJ*.tif",   "script": "radar_preprocess.py",  "output": "rr_forecast_1h_clipped.nc",          "time_pattern": r"(\d{12})", "time_group": -1},
     {"name": "ruisi",  "dir_key": "DIR_RUISI",  "file_pattern": "*RS_FOR_BJ*.tif",   "script": "ruisi_preprocess.py",  "output": "ruisi_aligned_clipped.nc",            "time_pattern": r"(\d{12})", "time_group": 1},
     {"name": "DL",     "dir_key": "DIR_DL",     "file_pattern": "*.tif",              "script": "DL_preprocess.py",     "output": "dl_forecast_clipped.nc",              "time_pattern": r"(\d{12})", "time_group": 1},
-    {"name": "EC",     "dir_key": "DIR_EC",     "file_pattern": "*.tif",              "script": "EC_preprocess.py",     "output": "ec_forecast_clipped.nc",              "time_pattern": r"(\d{8})",  "time_group": 1},
-    {"name": "WG",     "dir_key": "DIR_WG",     "file_pattern": "*.tif",              "script": "WG_preprocess.py",     "output": "wg_forecast_1h_clipped.nc",           "time_pattern": r"(\d{10})", "time_group": 1},
-    {"name": "caiyun", "dir_key": "DIR_CAIYUN", "file_pattern": "cnmap_precp_*.nc", "script": "caiyun_preprocess.py", "output": "caiyun_forecast_1h_clipped.nc",     "time_pattern": r"(\d{12})", "time_group": 1},
+    {"name": "EC",     "dir_key": "DIR_EC",     "file_pattern": "*.tif",              "script": "EC_preprocess.py",     "output": "ec_forecast_clipped.nc",              "time_pattern": r"(\d{12})", "time_group": -1},
+    {"name": "WG",     "dir_key": "DIR_WG",     "file_pattern": "*.tif",              "script": "WG_preprocess.py",     "output": "wg_forecast_1h_clipped.nc",           "time_pattern": r"(\d{12})", "time_group": -1},
+    {"name": "caiyun", "dir_key": "DIR_CAIYUN", "file_pattern": "cnmap_precp_*.nc", "script": "caiyun_preprocess.py", "output": "caiyun_forecast_1h_clipped.nc",     "time_pattern": r"(\d{12})", "time_group": -1},
 ]
 
 SCRIPT_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "step1_preprocessor")
@@ -50,8 +50,16 @@ def scan_source_new_files(source: SourceInfo, config_module) -> int:
 
     pat = re.compile(source["time_pattern"])
     new_count = 0
-    for fp in files:
-        matches = pat.findall(fp.name)
+    candidate_files = files
+    if source["name"] == "caiyun":
+        try:
+            from step1_preprocessor.caiyun_preprocess import select_unique_caiyun_hourly_tasks
+            candidate_files = select_unique_caiyun_hourly_tasks([str(p) for p in files])
+        except Exception:
+            candidate_files = files
+
+    for fp in candidate_files:
+        matches = pat.findall(fp if isinstance(fp, str) else fp.name)
         if not matches:
             continue
         ts = matches[source["time_group"]]
@@ -59,10 +67,12 @@ def scan_source_new_files(source: SourceInfo, config_module) -> int:
             try:
                 vt = pd.to_datetime(ts, format=fmt)
                 break
-            except:
+            except Exception:
                 continue
         else:
             continue
+        if source["name"] == "caiyun":
+            vt = vt - pd.Timedelta(hours=8)
         if vt not in existing:
             new_count += 1
 
@@ -80,9 +90,11 @@ def _run_one(script: str, internal_workers: int | None = None) -> dict:
     name = script.replace("_preprocess.py", "")
     start = time.time()
     logger.info(">>> 并行运行: %s", script)
-    # 使用项目 .venv 的 Python，并设置 PYTHONUTF8=1 避免中文路径乱码
+    # 注意：Windows 默认 locale 可能是 GBK，子进程中文输出会触发 UnicodeDecodeError
+    # 因此显式强制 UTF-8 进行 stdout/stderr 解码，并在异常时用 replace 兜底。
     env = os.environ.copy()
     env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
     # 降级重试时显式限制子进程内部并发（config.MAX_WORKERS 会读取该环境变量）
     if internal_workers is not None:
         env["DACHUANG_MAX_WORKERS"] = str(internal_workers)
@@ -92,7 +104,10 @@ def _run_one(script: str, internal_workers: int | None = None) -> dict:
     ret = subprocess.run(
         [venv_python, script],
         cwd=SCRIPT_DIR,
-        capture_output=True, text=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
         env=env,
     )
     elapsed = time.time() - start
@@ -187,9 +202,10 @@ def run_preprocessors_parallel(
 
 # ============= 合并审查 =============
 
-def extract_metrics(stdout: str) -> dict:
+def extract_metrics(stdout: str | None) -> dict:
     metrics: dict[str, float] = {}
-    for line in stdout.splitlines():
+    text = stdout or ""
+    for line in text.splitlines():
         if "Bias=" in line and "RMSE=" in line:
             for k in ("Bias", "RMSE", "Corr"):
                 m = re.search(rf"{k}=([-+]?\d*\.?\d+)", line)
@@ -237,7 +253,7 @@ def review_results(
         status = "✅" if r["ok"] else "❌"
         if not r["ok"]:
             all_ok = False
-        metrics = extract_metrics(r["stdout"])
+        metrics = extract_metrics(r.get("stdout"))
         # 记录调度指标（进程数/耗时/重试次数）
         log_metrics(r["source"], "dispatch", metrics, extra={
             "ok": r["ok"], "elapsed": round(r["elapsed"], 1), "status": nc_status,

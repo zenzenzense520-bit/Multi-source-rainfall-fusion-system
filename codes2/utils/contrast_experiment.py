@@ -17,7 +17,9 @@
 
 说明:
     BMA 权重与 XGBoost 模型均在每个 fold 的训练集上重新拟合/训练，
-    测试集严格不参与训练，杜绝信息泄漏。
+    但输入读取自 processed1/PDF/final_nc（其上游 VGLM/PDF 订正已在全量观测上拟合），
+    因此存在上游分布泄露，仅作历史兼容对照。严格零泄露评估请使用
+    codes2/evaluation/benchmark.py 或 codes2/radar/fusion_experiment.py。
 """
 
 import argparse
@@ -195,6 +197,8 @@ def main():
     print("=" * 70)
     print("对比实验 (CV=%s, k=%d)：单源 / 算术平均 / BMA / XGBoost" % (args.cv, args.k))
     print("统一输入：PDF 校正后 4 源；统一窗口：公共时次 ∩ 站点")
+    print("[WARN] 上游 VGLM/PDF 产物基于全量观测拟合，本脚本仅作历史兼容对照；")
+    print("       严格零泄露评估请改用 codes2/radar/fusion_experiment.py。")
     print("=" * 70)
 
     df_obs = load_station_data(OBS_FILE, print_info=False)

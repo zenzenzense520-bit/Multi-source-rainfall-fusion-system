@@ -98,7 +98,10 @@ def create_master_template():
         "date_created": str(pd.Timestamp.now()),
     }
     tmp = os.path.join(os.environ.get("TEMP", "/tmp"), "grid_template_radar.nc")
-    ds_template.to_netcdf(tmp)
+    try:
+        ds_template.to_netcdf(tmp, engine="h5netcdf")
+    except Exception:
+        ds_template.to_netcdf(tmp)
     import shutil
     shutil.copy2(tmp, config.MASTER_TEMPLATE_PATH)
     os.remove(tmp)
